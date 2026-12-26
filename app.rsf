@@ -1,0 +1,59 @@
+BasicInfo:
+  Title                   : "Fast3DSBank"
+  CompanyCode             : "00"
+  ProductCode             : "CTR-H-F3DB"
+  ContentType             : Application
+  Logo                    : Homebrew
+
+TitleInfo:
+  UniqueId                : 0xF3DB0
+  Category                : Application
+
+Option:
+  UseOnSD                 : false
+  EnableCompress          : true
+  FreeProductCode         : true
+  EnableCrypt             : false
+  MediaFootPadding        : false
+
+AccessControlInfo:
+  CoreVersion             : 2
+  DescVersion             : 2
+  ReleaseKernelMajor      : "02"
+  ReleaseKernelMinor      : "33"
+  ExtSaveDataId           : 0xF3DB0
+  FileSystemAccess:
+    - DirectSdmc
+  IoAccessControl:
+    - FsMountNand
+    - FsMountNandRoWrite
+  IdealProcessor          : 0
+  AffinityMask            : 1
+  Priority                : 16
+  MaxCpu                  : 0x9E
+  DisableDebug            : false
+  EnableForceDebug        : false
+  CanWriteSharedPage      : false
+  CanUsePrivilegedPriority: false
+  CanUseNonAlphabetAndNumber: true
+  PermitMainFunctionArgument: true
+  CanShareDeviceMemory    : true
+  RunnableOnSleep         : false
+  SpecialMemoryArrange    : false
+  ResourceLimitCategory   : 0
+  SystemMode              : 0
+  MemoryType              : Application
+  HandleTableSize         : 512
+
+SystemControlInfo:
+  SaveDataSize            : 0KB
+  RemasterVersion         : 0
+  StackSize               : 0x40000
+  Dependency:
+    am: 0x0004013000001502L
+    cfg: 0x0004013000001702L
+    fs: 0x0004013000001102L
+    gsp: 0x0004013000001c02L
+    hid: 0x0004013000001d02L
+    ns: 0x0004013000008002L
+    ptm: 0x0004013000002202L
