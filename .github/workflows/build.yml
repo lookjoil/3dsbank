@@ -38,7 +38,7 @@ jobs:
         run: |
           make
 
-      - name: Build makerom & Package CIA with official RSF template
+      - name: Build makerom & Package CIA
         run: |
           apt-get update && apt-get install -y git build-essential
           GH_HOST="https://github.com"
@@ -47,17 +47,92 @@ jobs:
           make -C /tmp/Project_CTR/makerom deps
           make -C /tmp/Project_CTR/makerom
 
-          # 自动搜索仓库或 devkitpro 自带的第一个可用 .rsf 模板
-          RSF_TPL=$(find /tmp/Project_CTR /opt/devkitpro -name "*.rsf" | head -n 1)
-          echo "Using RSF template: $RSF_TPL"
-          cp "$RSF_TPL" ./auto_app.rsf
-
-          # 修改标题、唯一编号、安装到机身 NAND，并确保包含 ns:s 重启服务权限
-          sed -i 's/Title *: .*/Title                   : "Fast3DSBank"/' auto_app.rsf
-          sed -i 's/ProductCode *: .*/ProductCode             : "CTR-H-F3DB"/' auto_app.rsf
-          sed -i 's/UniqueId *: .*/UniqueId                : 0xF3DB0/' auto_app.rsf
-          sed -i 's/UseOnSD *: .*/UseOnSD                 : false/' auto_app.rsf
-          sed -i 's/ServiceAccessControl:/ServiceAccessControl:\n    - ns:s/' auto_app.rsf
+          # 使用 Python 动态生成完整的 RSF 配置文件（含完整服务权限与系统调用表）
+          python3 - << 'EOF'
+          services = [
+              "APT:U", "ac:u", "am:net", "boss:U", "cam:u", "cecd:u",
+              "cfg:u", "dlpmc:u", "dsp::DSP", "frd:u", "fs:USER",
+              "gsp::Gpu", "hid:USER", "http:C", "ir:USER", "ir:rst",
+              "mic:u", "ndm:u", "news:u", "nfc:u", "nim:aoc", "ns:s",
+              "nwm::UDS", "ptm:u", "pxi:dev", "soc:U", "ssl:C", "y2r:u"
+          ]
+          svcs = [
+              "0x01", "0x02", "0x03", "0x04", "0x05", "0x06", "0x07", "0x08",
+              "0x09", "0x0A", "0x0B", "0x0C", "0x0D", "0x0E", "0x0F", "0x13",
+              "0x14", "0x15", "0x16", "0x17", "0x18", "0x19", "0x1A", "0x1B",
+              "0x1C", "0x1D", "0x1E", "0x1F", "0x20", "0x21", "0x22", "0x23",
+              "0x24", "0x25", "0x27", "0x28", "0x29", "0x2A", "0x2B", "0x2C",
+              "0x2D", "0x2E", "0x2F", "0x30", "0x31", "0x32", "0x35", "0x36",
+              "0x37", "0x38", "0x39", "0x3A", "0x3B", "0x3C", "0x3D"
+          ]
+          lines = [
+              'BasicInfo:',
+              '  Title                   : "Fast3DSBank"',
+              '  CompanyCode             : "00"',
+              '  ProductCode             : "CTR-H-F3DB"',
+              '  ContentType             : Application',
+              '  Logo                    : Homebrew',
+              'TitleInfo:',
+              '  UniqueId                : 0xF3DB0',
+              '  Category                : Application',
+              'Option:',
+              '  UseOnSD                 : false',
+              '  EnableCompress          : true',
+              '  FreeProductCode         : true',
+              '  EnableCrypt             : false',
+              '  MediaFootPadding        : false',
+              'AccessControlInfo:',
+              '  CoreVersion             : 2',
+              '  DescVersion             : 2',
+              '  ReleaseKernelMajor      : "02"',
+              '  ReleaseKernelMinor      : "33"',
+              '  ExtSaveDataId           : 0xF3DB0',
+              '  FileSystemAccess:',
+              '    - DirectSdmc',
+              '  IoAccessControl:',
+              '    - FsMountNand',
+              '    - FsMountNandRoWrite',
+              '  IdealProcessor          : 0',
+              '  AffinityMask            : 1',
+              '  Priority                : 16',
+              '  MaxCpu                  : 0x9E',
+              '  DisableDebug            : false',
+              '  EnableForceDebug        : false',
+              '  CanWriteSharedPage      : false',
+              '  CanUsePrivilegedPriority: false',
+              '  CanUseNonAlphabetAndNumber: true',
+              '  PermitMainFunctionArgument: true',
+              '  CanShareDeviceMemory    : true',
+              '  RunnableOnSleep         : false',
+              '  SpecialMemoryArrange    : false',
+              '  ResourceLimitCategory   : 0',
+              '  SystemMode              : "64MB"',
+              '  SystemModeExt           : "Legacy"',
+              '  CpuSpeed                : "268MHz"',
+              '  EnableL2Cache           : false',
+              '  MemoryType              : Application',
+              '  HandleTableSize         : 512',
+              '  ServiceAccessControl:'
+          ]
+          lines += [f'    - {s}' for s in services]
+          lines.append('  SystemCallAccess:')
+          lines += [f'    SysCall_{int(c, 16)}: {c}' for c in svcs]
+          lines += [
+              'SystemControlInfo:',
+              '  SaveDataSize            : 0KB',
+              '  RemasterVersion         : 0',
+              '  StackSize               : 0x40000',
+              '  Dependency:',
+              '    am: 0x0004013000001502L',
+              '    cfg: 0x0004013000001702L',
+              '    fs: 0x0004013000001102L',
+              '    gsp: 0x0004013000001c02L',
+              '    hid: 0x0004013000001d02L',
+              '    ns: 0x0004013000008002L',
+              '    ptm: 0x0004013000002202L',
+          ]
+          open("auto_app.rsf", "w").write("\n".join(lines) + "\n")
+          EOF
 
           /tmp/Project_CTR/makerom/bin/makerom -f cia -o Fast3DSBank.cia -elf Fast3DSBank.elf -rsf auto_app.rsf -icon Fast3DSBank.smdh
 
