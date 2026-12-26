@@ -38,29 +38,20 @@ jobs:
         run: |
           make
 
-      - name: Download prebuilt bannertool & Package valid CIA
+      - name: Install bannertool, Build makerom & Package CIA
         run: |
-          apt-get update && apt-get install -y git build-essential curl unzip tar xz-utils
-          GH_HOST="https://github.com"
-          API_HOST="https://github.com"
+          # 1. 直接通过容器自带的 dkp-pacman 安装官方预编译 bannertool
+          dkp-pacman -Sy --noconfirm bannertool
 
-          # 1. 编译 makerom
+          # 2. 编译 makerom
+          apt-get update && apt-get install -y git build-essential
+          GH_HOST="https://github.com"
           GH_CTR="3DSGuy/Project_CTR"
           git clone --depth 1 "${GH_HOST}/${GH_CTR}.git" /tmp/Project_CTR
           make -C /tmp/Project_CTR/makerom deps
           make -C /tmp/Project_CTR/makerom
 
-          # 2. 通过 GitHub API 自动下载预编译的 Linux 版 bannertool（免源码编译，无子模块问题）
-          GH_BT="carstene1ns/bannertool"
-          BT_URL=$(curl -s "${API_HOST}/repos/${GH_BT}/releases/latest" | python3 -c "import sys, json; assets = json.load(sys.stdin).get('assets', []); print(next((a['browser_download_url'] for a in assets if 'linux' in a['name'].lower() or 'ubuntu' in a['name'].lower()), ''))")
-          echo "Downloading bannertool from: $BT_URL"
-          curl -fSL -o /tmp/bt_pkg "$BT_URL"
-          mkdir -p /tmp/bt_bin
-          tar -xf /tmp/bt_pkg -C /tmp/bt_bin || unzip -o /tmp/bt_pkg -d /tmp/bt_bin
-          BT_EXE=$(find /tmp/bt_bin -type f -name "bannertool" | head -n 1)
-          chmod +x "$BT_EXE"
-
-          # 生成 256x128 标准横幅 PNG 与静音 WAV
+          # 3. 生成 256x128 标准横幅 PNG 与静音 WAV，并调用官方 bannertool 生成合法 3D banner.bin
           python3 - << 'EOF'
           import zlib, struct, wave
           w, h = 256, 128
@@ -74,9 +65,9 @@ jobs:
               f.writeframes(b"\x00\x00" * 2205)
           EOF
 
-          "$BT_EXE" makebanner -i banner.png -a audio.wav -o banner.bin
+          /opt/devkitpro/tools/bin/bannertool makebanner -i banner.png -a audio.wav -o banner.bin
 
-          # 3. 生成完整标准 RSF 配置
+          # 4. 生成完整标准 RSF 配置
           python3 - << 'EOF'
           services = [
               "APT:U", "ac:u", "am:net", "boss:U", "cam:u", "cecd:u",
