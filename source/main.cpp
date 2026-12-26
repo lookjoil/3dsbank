@@ -8,12 +8,12 @@
 #include <sys/stat.h>
 #include <dirent.h>
 
-static const char* N3DS_DIR      = "sdmc:/Nintendo 3DS";
-static const char* BANK_ROOT     = "sdmc:/3DSBank";
-static const char* INI_PATH      = "sdmc:/3DSBank/3DSBank.ini";
+static const char* N3DS_DIR  = "sdmc:/Nintendo 3DS";
+static const char* BANK_ROOT = "sdmc:/3DSBank";
+static const char* INI_PATH  = "sdmc:/3DSBank/3DSBank.ini";
 
 struct SlotItem {
-    std::string folderName; // 例如: "Slot0" ~ "Slot4" 或自定义文件夹名
+    std::string folderName;
     bool exists;
 };
 
@@ -28,7 +28,6 @@ void ensureDir(const char* path) {
     }
 }
 
-// 去除字符串首尾空格
 std::string trim(const std::string& s) {
     size_t start = s.find_first_not_of(" \t\r\n");
     if (start == std::string::npos) return "";
@@ -36,7 +35,6 @@ std::string trim(const std::string& s) {
     return s.substr(start, end - start + 1);
 }
 
-// 完全兼容原版 3DSBank.ini 的 "FOLDER_SLOT = 0" 格式
 std::string readCurrentSlot() {
     FILE* f = fopen(INI_PATH, "r");
     if (!f) return "Slot0";
@@ -52,7 +50,6 @@ std::string readCurrentSlot() {
         std::string val = trim(str.substr(eqPos + 1));
 
         if (key == "FOLDER_SLOT" && !val.empty()) {
-            // 原版写的是纯数字 (如 "0")，自动拼接为 "Slot0"
             if (isdigit((unsigned char)val[0])) {
                 current = "Slot" + val;
             } else {
@@ -68,7 +65,6 @@ std::string readCurrentSlot() {
     return current;
 }
 
-// 按原版完全一致的 "FOLDER_SLOT = X" 格式写回，保证与原版 3DSBank 双向互通
 void writeCurrentSlot(const std::string& slotName) {
     ensureDir(BANK_ROOT);
     FILE* f = fopen(INI_PATH, "w");
@@ -184,11 +180,16 @@ void drawUI(const std::vector<SlotItem>& slots, int cursor, const std::string& c
 }
 
 int main(int argc, char* argv[]) {
-    gfxInitDefault(); gfxFlushBuffers(); gfxSwapBuffers(); gspWaitForVBlank();
+    // 1. 优先初始化图形与控制台，确保立刻接管屏幕画面
+    gfxInitDefault();
     consoleInit(GFX_TOP, nullptr);
+    printf("Initializing Fast3DSBank...\n");
+    gfxFlushBuffers();
+    gfxSwapBuffers();
+    gspWaitForVBlank();
 
-    fsInit();
-    nsInit();
+    // 2. 初始化重启服务 (fsInit 已由 libctru 启动时自动完成，勿重复调用)
+    Result nsRes = nsInit();
 
     std::string currentSlot = readCurrentSlot();
     std::vector<SlotItem> slots = getSlots(currentSlot);
@@ -202,6 +203,9 @@ int main(int argc, char* argv[]) {
     }
 
     std::string statusMsg = "";
+    if (R_FAILED(nsRes)) {
+        statusMsg = "Warning: nsInit failed (reboot may require manual).";
+    }
     drawUI(slots, cursor, currentSlot, statusMsg);
 
     while (aptMainLoop()) {
@@ -235,7 +239,12 @@ int main(int argc, char* argv[]) {
                 gfxSwapBuffers();
                 svcSleepThread(500000000ULL);
 
-                NS_RebootSystem();
+                if (R_SUCCEEDED(nsRes)) {
+                    NS_RebootSystem();
+                } else {
+                    // 备用重启方式：通过 APT 硬件重置
+                    APT_HardwareResetAsync();
+                }
                 break;
             } else {
                 drawUI(slots, cursor, currentSlot, statusMsg);
@@ -247,8 +256,9 @@ int main(int argc, char* argv[]) {
         gspWaitForVBlank();
     }
 
-    nsExit();
-    fsExit();
+    if (R_SUCCEEDED(nsRes)) {
+        nsExit();
+    }
     gfxExit();
     return 0;
 }
