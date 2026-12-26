@@ -40,7 +40,7 @@ jobs:
 
       - name: Build makerom, bannertool & Package valid CIA
         run: |
-          apt-get update && apt-get install -y git build-essential cmake
+          apt-get update && apt-get install -y git build-essential curl unzip
           GH_HOST="https://github.com"
 
           # 1. 编译 makerom
@@ -49,21 +49,36 @@ jobs:
           make -C /tmp/Project_CTR/makerom deps
           make -C /tmp/Project_CTR/makerom
 
-          # 2. 跳过失效子模块，手动组装并编译 bannertool
-          GH_BT="carstene1ns/bannertool"
-          GH_TOOLS="Steveice10/buildtools"
-          git clone --depth 1 "${GH_HOST}/${GH_BT}.git" /tmp/bannertool
-          git clone --depth 1 "${GH_HOST}/${GH_TOOLS}.git" /tmp/bannertool/buildtools || true
-          
-          # 如果仓库有 CMakeLists.txt 则用 cmake，否则直接用 g++ 编译 source 下的源码
-          if [ -f /tmp/bannertool/CMakeLists.txt ]; then
-            cmake -S /tmp/bannertool -B /tmp/bannertool/build -DCMAKE_BUILD_TYPE=Release
-            cmake --build /tmp/bannertool/build -j$(nproc)
-            BT_EXE="/tmp/bannertool/build/bannertool"
-          else
-            make -C /tmp/bannertool
-            BT_EXE=$(find /tmp/bannertool -type f -name "bannertool" | head -n 1)
+          # 2. 直接从活跃镜像仓库拉取预编译的 Linux 版 bannertool（无需编译，无子模块）
+          GH_MIRROR="https://githubusercontent.com"
+          curl -fSL -o /tmp/bannertool "${GH_MIRROR}/devkitPro/docker/master/devkitarm/bannertool" || true
+
+          # 如果上方直链不可用，则通过 GitHub API 动态搜索公开可用的 bannertool 预编译包
+          if [ ! -s /tmp/bannertool ]; then
+            API_URL="https://github.com"
+            DL_URL=$(curl -s "$API_URL" | python3 -c '
+          import sys, json, urllib.request
+          items = json.load(sys.stdin).get("items", [])
+          for repo in items[:5]:
+              rel_api = repo["releases_url"].replace("{/id}", "/latest")
+              try:
+                  req = urllib.request.Request(rel_api, headers={"User-Agent": "Mozilla/5.0"})
+                  data = json.loads(urllib.request.urlopen(req, timeout=5).read())
+                  for a in data.get("assets", []):
+                      if "linux" in a["name"].lower() or "ubuntu" in a["name"].lower():
+                          print(a["browser_download_url"])
+                          sys.exit(0)
+              except Exception:
+                  pass
+          ')
+            echo "Found bannertool URL: $DL_URL"
+            curl -fSL -o /tmp/bt.pkg "$DL_URL"
+            mkdir -p /tmp/bt_out
+            tar -xf /tmp/bt.pkg -C /tmp/bt_out 2>/dev/null || unzip -o /tmp/bt.pkg -d /tmp/bt_out
+            FOUND_BT=$(find /tmp/bt_out -type f -name "bannertool" | head -n 1)
+            cp "$FOUND_BT" /tmp/bannertool
           fi
+          chmod +x /tmp/bannertool
 
           # 3. 生成 256x128 标准横幅 PNG 与静音 WAV，生成合法 3D banner.bin
           python3 - << 'EOF'
@@ -79,7 +94,7 @@ jobs:
               f.writeframes(b"\x00\x00" * 2205)
           EOF
 
-          "$BT_EXE" makebanner -i banner.png -a audio.wav -o banner.bin
+          /tmp/bannertool makebanner -i banner.png -a audio.wav -o banner.bin
 
           # 4. 生成完整标准 RSF 配置
           python3 - << 'EOF'
