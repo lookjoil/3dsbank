@@ -38,20 +38,34 @@ jobs:
         run: |
           make
 
-      - name: Install bannertool, Build makerom & Package CIA
+      - name: Build makerom, bannertool & Package valid CIA
         run: |
-          # 1. 直接通过容器自带的 dkp-pacman 安装官方预编译 bannertool
-          dkp-pacman -Sy --noconfirm bannertool
-
-          # 2. 编译 makerom
-          apt-get update && apt-get install -y git build-essential
+          apt-get update && apt-get install -y git build-essential cmake
           GH_HOST="https://github.com"
+
+          # 1. 编译 makerom
           GH_CTR="3DSGuy/Project_CTR"
           git clone --depth 1 "${GH_HOST}/${GH_CTR}.git" /tmp/Project_CTR
           make -C /tmp/Project_CTR/makerom deps
           make -C /tmp/Project_CTR/makerom
 
-          # 3. 生成 256x128 标准横幅 PNG 与静音 WAV，并调用官方 bannertool 生成合法 3D banner.bin
+          # 2. 跳过失效子模块，手动组装并编译 bannertool
+          GH_BT="carstene1ns/bannertool"
+          GH_TOOLS="Steveice10/buildtools"
+          git clone --depth 1 "${GH_HOST}/${GH_BT}.git" /tmp/bannertool
+          git clone --depth 1 "${GH_HOST}/${GH_TOOLS}.git" /tmp/bannertool/buildtools || true
+          
+          # 如果仓库有 CMakeLists.txt 则用 cmake，否则直接用 g++ 编译 source 下的源码
+          if [ -f /tmp/bannertool/CMakeLists.txt ]; then
+            cmake -S /tmp/bannertool -B /tmp/bannertool/build -DCMAKE_BUILD_TYPE=Release
+            cmake --build /tmp/bannertool/build -j$(nproc)
+            BT_EXE="/tmp/bannertool/build/bannertool"
+          else
+            make -C /tmp/bannertool
+            BT_EXE=$(find /tmp/bannertool -type f -name "bannertool" | head -n 1)
+          fi
+
+          # 3. 生成 256x128 标准横幅 PNG 与静音 WAV，生成合法 3D banner.bin
           python3 - << 'EOF'
           import zlib, struct, wave
           w, h = 256, 128
@@ -65,7 +79,7 @@ jobs:
               f.writeframes(b"\x00\x00" * 2205)
           EOF
 
-          /opt/devkitpro/tools/bin/bannertool makebanner -i banner.png -a audio.wav -o banner.bin
+          "$BT_EXE" makebanner -i banner.png -a audio.wav -o banner.bin
 
           # 4. 生成完整标准 RSF 配置
           python3 - << 'EOF'
