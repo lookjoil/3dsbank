@@ -28,7 +28,15 @@ void ensureDir(const char* path) {
     }
 }
 
-// 默认起始槽位改为 Slot0，并兼容原版 3DSBank.ini 常见字段
+// 去除字符串首尾空格
+std::string trim(const std::string& s) {
+    size_t start = s.find_first_not_of(" \t\r\n");
+    if (start == std::string::npos) return "";
+    size_t end = s.find_last_not_of(" \t\r\n");
+    return s.substr(start, end - start + 1);
+}
+
+// 完全兼容原版 3DSBank.ini 的 "FOLDER_SLOT = 0" 格式
 std::string readCurrentSlot() {
     FILE* f = fopen(INI_PATH, "r");
     if (!f) return "Slot0";
@@ -36,41 +44,51 @@ std::string readCurrentSlot() {
     char line[256];
     std::string current = "Slot0";
     while (fgets(line, sizeof(line), f)) {
-        char* p = strpbrk(line, "\r\n");
-        if (p) *p = '\0';
+        std::string str(line);
+        size_t eqPos = str.find('=');
+        if (eqPos == std::string::npos) continue;
 
-        if (strncmp(line, "CURRENT_SLOT=", 13) == 0) {
-            current = line + 13;
+        std::string key = trim(str.substr(0, eqPos));
+        std::string val = trim(str.substr(eqPos + 1));
+
+        if (key == "FOLDER_SLOT" && !val.empty()) {
+            // 原版写的是纯数字 (如 "0")，自动拼接为 "Slot0"
+            if (isdigit((unsigned char)val[0])) {
+                current = "Slot" + val;
+            } else {
+                current = val;
+            }
             break;
-        } else if (strncmp(line, "Slot=", 5) == 0) {
-            current = line + 5;
-            break;
-        } else if (strncmp(line, "CURRENT=", 8) == 0) {
-            current = line + 8;
+        } else if ((key == "CURRENT_SLOT" || key == "Slot") && !val.empty()) {
+            current = val;
             break;
         }
     }
     fclose(f);
-    return current.empty() ? "Slot0" : current;
+    return current;
 }
 
+// 按原版完全一致的 "FOLDER_SLOT = X" 格式写回，保证与原版 3DSBank 双向互通
 void writeCurrentSlot(const std::string& slotName) {
     ensureDir(BANK_ROOT);
     FILE* f = fopen(INI_PATH, "w");
     if (!f) return;
-    fprintf(f, "[3DSBANK]\nCURRENT_SLOT=%s\n", slotName.c_str());
+
+    if (slotName.rfind("Slot", 0) == 0 && slotName.size() > 4) {
+        std::string numPart = slotName.substr(4);
+        fprintf(f, "[3DSBANK]\nFOLDER_SLOT = %s\n", numPart.c_str());
+    } else {
+        fprintf(f, "[3DSBANK]\nFOLDER_SLOT = %s\n", slotName.c_str());
+    }
     fclose(f);
 }
 
-// 扫描槽位并按 Slot0 -> Slot1 -> Slot2 -> Slot3 -> Slot4 顺序排列
 std::vector<SlotItem> getSlots(const std::string& currentSlot) {
     std::vector<SlotItem> list;
     ensureDir(BANK_ROOT);
 
-    // 1. 添加当前激活的槽位 (位于 sdmc:/Nintendo 3DS)
     list.push_back({currentSlot, true});
 
-    // 2. 扫描 sdmc:/3DSBank/ 下的现有槽位文件夹 (Slot1 ~ Slot4 等)
     DIR* dir = opendir(BANK_ROOT);
     if (dir) {
         struct dirent* ent;
@@ -85,7 +103,6 @@ std::vector<SlotItem> getSlots(const std::string& currentSlot) {
         closedir(dir);
     }
 
-    // 3. 补齐默认 Slot0 ~ Slot4 (共 5 个标准槽位)
     for (int i = 0; i <= 4; ++i) {
         std::string defaultName = "Slot" + std::to_string(i);
         bool found = false;
@@ -100,7 +117,6 @@ std::vector<SlotItem> getSlots(const std::string& currentSlot) {
         }
     }
 
-    // 4. 按名称排序，保证界面始终按 Slot0, Slot1, Slot2, Slot3, Slot4 整齐排列
     std::sort(list.begin(), list.end(), [](const SlotItem& a, const SlotItem& b) {
         return a.folderName < b.folderName;
     });
@@ -178,7 +194,6 @@ int main(int argc, char* argv[]) {
     std::vector<SlotItem> slots = getSlots(currentSlot);
     int cursor = 0;
 
-    // 启动时默认将光标停在当前激活的槽位上
     for (size_t i = 0; i < slots.size(); ++i) {
         if (slots[i].folderName == currentSlot) {
             cursor = (int)i;
@@ -206,7 +221,6 @@ int main(int argc, char* argv[]) {
             statusMsg.clear();
             drawUI(slots, cursor, currentSlot, statusMsg);
         } else if (kDown & KEY_X) {
-            // 顺延新建 Slot5, Slot6...
             std::string newName = "Slot" + std::to_string(slots.size());
             slots.push_back({newName, false});
             cursor = (int)slots.size() - 1;
