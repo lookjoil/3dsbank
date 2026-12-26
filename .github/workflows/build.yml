@@ -47,7 +47,7 @@ jobs:
           make -C /tmp/Project_CTR/makerom deps
           make -C /tmp/Project_CTR/makerom
 
-          # 使用标准完整的 RSF 配置（修复启动卡 Homebrew 画面问题）
+          # 修正 Priority 为 48 (0x30) 并调整内核权限以适配 3DS 11.x 固件启动 CIA
           python3 - << 'EOF'
           services = [
               "APT:U", "ac:u", "am:net", "boss:U", "cam:u", "cecd:u",
@@ -94,7 +94,7 @@ jobs:
               '    - FsMountNandRoWrite',
               '  IdealProcessor          : 0',
               '  AffinityMask            : 1',
-              '  Priority                : 16',
+              '  Priority                : 48',
               '  MaxCpu                  : 0x9E',
               '  DisableDebug            : false',
               '  EnableForceDebug        : false',
