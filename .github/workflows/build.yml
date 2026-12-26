@@ -41,7 +41,9 @@ jobs:
       - name: Build makerom from source & Package CIA
         run: |
           apt-get update && apt-get install -y git build-essential
-          git clone --depth 1 https://github.com /tmp/Project_CTR
+          GH_HOST="https://github.com"
+          GH_REPO="3DSGuy/Project_CTR"
+          git clone --depth 1 "${GH_HOST}/${GH_REPO}.git" /tmp/Project_CTR
           make -C /tmp/Project_CTR/makerom deps
           make -C /tmp/Project_CTR/makerom
           cp /tmp/Project_CTR/makerom/bin/makerom ./makerom
