@@ -41,7 +41,7 @@ jobs:
       - name: Download makerom & Build CIA package
         run: |
           apt-get update && apt-get install -y curl unzip
-          curl -L -o makerom.zip "https://github.com"
+          curl -fSL -o makerom.zip "https://github.com"
           unzip -o makerom.zip
           chmod +x makerom
           ./makerom -f cia -o Fast3DSBank.cia -elf Fast3DSBank.elf -rsf app.rsf -icon Fast3DSBank.smdh
