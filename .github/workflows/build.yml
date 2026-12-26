@@ -17,22 +17,19 @@ jobs:
 
       - name: Prepare standard Makefile and 48x48 icon
         run: |
-          # 1. 自动校准或生成标准 48x48 PNG 图标，防止 smdhtool 报错
-          python3 - << 'EOF'
-          import os, zlib, struct
-          from PIL import Image
-          if os.path.exists("icon.png"):
-              im = Image.open("icon.png").convert("RGBA").resize((48, 48))
-              im.save("icon.png", "PNG")
-          else:
-              w, h = 48, 48
-              raw = b"".join(b"\x00" + b"\x20\x60\xa0" * w for _ in range(h))
-              def chunk(t, d): return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xffffffff)
-              png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b"")
-              open("icon.png", "wb").write(png)
+          # 如果没有 icon.png，用 Python 内置库生成 48x48 标准 PNG 图标（不依赖 PIL）
+          if [ ! -f icon.png ]; then
+            python3 - << 'EOF'
+          import zlib, struct
+          w, h = 48, 48
+          raw = b"".join(b"\x00" + b"\x20\x60\xa0" * w for _ in range(h))
+          def chunk(t, d): return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xffffffff)
+          png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b"")
+          open("icon.png", "wb").write(png)
           EOF
+          fi
 
-          # 2. 直接写入官方标准 3DS 模板 Makefile (保证真实 Tab 缩进与正确 3ds_rules 路径)
+          # 直接拷贝官方模板 Makefile 并修改项目名称
           cp /opt/devkitpro/examples/3ds/templates/application/Makefile ./Makefile
           sed -i 's/^APP_TITLE.*/APP_TITLE := Fast3DSBank/' Makefile
           sed -i 's/^APP_DESCRIPTION.*/APP_DESCRIPTION := Fast Native 3DSBank Slot Switcher/' Makefile
