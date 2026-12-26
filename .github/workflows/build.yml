@@ -1,0 +1,77 @@
+name: Build 3DS Homebrew (CIA & 3DSX)
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container:
+      image: devkitpro/devkitarm:latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Prepare standard Makefile and 48x48 icon
+        run: |
+          # 1. 自动校准或生成标准 48x48 PNG 图标，防止 smdhtool 报错
+          python3 - << 'EOF'
+          import os, zlib, struct
+          from PIL import Image
+          if os.path.exists("icon.png"):
+              im = Image.open("icon.png").convert("RGBA").resize((48, 48))
+              im.save("icon.png", "PNG")
+          else:
+              w, h = 48, 48
+              raw = b"".join(b"\x00" + b"\x20\x60\xa0" * w for _ in range(h))
+              def chunk(t, d): return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xffffffff)
+              png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b"")
+              open("icon.png", "wb").write(png)
+          EOF
+
+          # 2. 直接写入官方标准 3DS 模板 Makefile (保证真实 Tab 缩进与正确 3ds_rules 路径)
+          cp /opt/devkitpro/examples/3ds/templates/application/Makefile ./Makefile
+          sed -i 's/^APP_TITLE.*/APP_TITLE := Fast3DSBank/' Makefile
+          sed -i 's/^APP_DESCRIPTION.*/APP_DESCRIPTION := Fast Native 3DSBank Slot Switcher/' Makefile
+          sed -i 's/^APP_AUTHOR.*/APP_AUTHOR := Homebrew/' Makefile
+          sed -i 's/^TARGET.*/TARGET := Fast3DSBank/' Makefile
+
+      - name: Compile ELF, SMDH and 3DSX
+        run: |
+          make
+
+      - name: Build CIA package
+        run: |
+          if [ ! -f banner.png ]; then
+            python3 - << 'EOF'
+          import zlib, struct
+          w, h = 256, 128
+          raw = b"".join(b"\x00" + b"\x1e\x32\x50" * w for _ in range(h))
+          def chunk(t, d): return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xffffffff)
+          png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b"")
+          open("banner.png", "wb").write(png)
+          EOF
+          fi
+          if [ ! -f audio.wav ]; then
+            python3 - << 'EOF'
+          import wave
+          with wave.open("audio.wav", "wb") as f:
+              f.setnchannels(1); f.setsampwidth(2); f.setframerate(22050)
+              f.writeframes(b"\x00\x00" * 2205)
+          EOF
+          fi
+          bannertool makebanner -i banner.png -a audio.wav -o banner.bin
+          makerom -f cia -o Fast3DSBank.cia -elf Fast3DSBank.elf -rsf app.rsf -icon Fast3DSBank.smdh -banner banner.bin
+
+      - name: Upload compiled artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: Fast3DSBank-Release
+          path: |
+            Fast3DSBank.cia
+            Fast3DSBank.3dsx
+            Fast3DSBank.elf
+            Fast3DSBank.smdh
