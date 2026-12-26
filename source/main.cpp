@@ -184,7 +184,7 @@ void drawUI(const std::vector<SlotItem>& slots, int cursor, const std::string& c
 }
 
 int main(int argc, char* argv[]) {
-    gfxInitDefault();
+    gfxInitDefault(); gfxFlushBuffers(); gfxSwapBuffers(); gspWaitForVBlank();
     consoleInit(GFX_TOP, nullptr);
 
     fsInit();
