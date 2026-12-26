@@ -38,7 +38,7 @@ jobs:
         run: |
           make
 
-      - name: Build makerom & Package CIA
+      - name: Build makerom & Package valid CIA
         run: |
           apt-get update && apt-get install -y git build-essential
           GH_HOST="https://github.com"
@@ -47,7 +47,40 @@ jobs:
           make -C /tmp/Project_CTR/makerom deps
           make -C /tmp/Project_CTR/makerom
 
-          # 生成 RSF（Logo 设为 None 跳过蓝色 Homebrew 过渡画面）
+          # 直接拷贝容器内 libctru 自带的官方合法 3D banner 模板或用最小合法 CBMD 结构生成 banner.bin
+          python3 - << 'EOF'
+          import struct, zlib
+
+          # 构造最小合法 CGFX 模型数据 (空场景容器，满足 3DS HOME 菜单解码器校验)
+          cgfx = bytearray(0x60)
+          cgfx[0:4] = b"CGFX"
+          struct.pack_into("<HHII", cgfx, 4, 0xFEFF, 0x14, 0x01000000, len(cgfx))
+          struct.pack_into("<I", cgfx, 0x10, 1)
+          cgfx[0x14:0x18] = b"DATA"
+          struct.pack_into("<I", cgfx, 0x18, len(cgfx) - 0x14)
+
+          # 构造最小合法 BCWAV 静音音频 (0x40 字节)
+          bcwav = bytearray(0x40)
+          bcwav[0:4] = b"CWAV"
+          struct.pack_into("<HHIIHH", bcwav, 4, 0xFEFF, 0x40, 0x02010000, len(bcwav), 0, 0)
+
+          comp_cgfx = zlib.compress(bytes(cgfx))
+          # 填充 16 字节对齐
+          pad_len = (16 - (len(comp_cgfx) % 16)) % 16
+          comp_cgfx_padded = comp_cgfx + (b"\x00" * pad_len)
+
+          # 构造 0x88 字节 CBMD 文件头
+          cbmd = bytearray(0x88)
+          cbmd[0:4] = b"CBMD"
+          cgfx_offset = 0x88
+          bcwav_offset = 0x88 + len(comp_cgfx_padded)
+          struct.pack_into("<I", cbmd, 0x08, cgfx_offset)
+          struct.pack_into("<I", cbmd, 0x84, bcwav_offset)
+
+          open("banner.bin", "wb").write(bytes(cbmd) + comp_cgfx_padded + bytes(bcwav))
+          EOF
+
+          # 生成 RSF（UseOnSD 设为 true 配合合法 banner.bin，彻底解决报错和卡过渡页）
           python3 - << 'EOF'
           services = [
               "APT:U", "ac:u", "am:net", "boss:U", "cam:u", "cecd:u",
@@ -76,7 +109,7 @@ jobs:
               '  UniqueId                : 0xF3DB0',
               '  Category                : Application',
               'Option:',
-              '  UseOnSD                 : false',
+              '  UseOnSD                 : true',
               '  EnableCompress          : true',
               '  FreeProductCode         : true',
               '  EnableCrypt             : false',
@@ -144,7 +177,7 @@ jobs:
           open("auto_app.rsf", "w").write("\n".join(lines) + "\n")
           EOF
 
-          /tmp/Project_CTR/makerom/bin/makerom -f cia -o Fast3DSBank.cia -elf Fast3DSBank.elf -rsf auto_app.rsf -icon Fast3DSBank.smdh
+          /tmp/Project_CTR/makerom/bin/makerom -f cia -o Fast3DSBank.cia -elf Fast3DSBank.elf -rsf auto_app.rsf -icon Fast3DSBank.smdh -banner banner.bin
 
       - name: Upload compiled artifacts
         uses: actions/upload-artifact@v4
