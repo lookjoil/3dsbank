@@ -41,7 +41,10 @@ AccessControlInfo:
   RunnableOnSleep         : false
   SpecialMemoryArrange    : false
   ResourceLimitCategory   : 0
-  SystemMode              : 0
+  SystemMode              : "64MB"
+  SystemModeExt           : "Legacy"
+  CpuSpeed                : "268MHz"
+  EnableL2Cache           : false
   MemoryType              : Application
   HandleTableSize         : 512
 
