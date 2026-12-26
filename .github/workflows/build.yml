@@ -38,7 +38,7 @@ jobs:
         run: |
           make
 
-      - name: Build makerom from source & Package CIA
+      - name: Build makerom & Package CIA with official RSF template
         run: |
           apt-get update && apt-get install -y git build-essential
           GH_HOST="https://github.com"
@@ -46,9 +46,15 @@ jobs:
           git clone --depth 1 "${GH_HOST}/${GH_REPO}.git" /tmp/Project_CTR
           make -C /tmp/Project_CTR/makerom deps
           make -C /tmp/Project_CTR/makerom
-          cp /tmp/Project_CTR/makerom/bin/makerom ./makerom
-          chmod +x ./makerom
-          ./makerom -f cia -o Fast3DSBank.cia -elf Fast3DSBank.elf -rsf app.rsf -icon Fast3DSBank.smdh
+
+          # 直接使用官方自带的完整 standard.rsf 模板，避免手写缺漏任何字段
+          cp /tmp/Project_CTR/makerom/resources/standard.rsf ./auto_app.rsf
+          sed -i 's/Title *: .*/Title                   : "Fast3DSBank"/' auto_app.rsf
+          sed -i 's/ProductCode *: .*/ProductCode             : "CTR-H-F3DB"/' auto_app.rsf
+          sed -i 's/UniqueId *: .*/UniqueId                : 0xF3DB0/' auto_app.rsf
+          sed -i 's/UseOnSD *: .*/UseOnSD                 : false/' auto_app.rsf
+
+          /tmp/Project_CTR/makerom/bin/makerom -f cia -o Fast3DSBank.cia -elf Fast3DSBank.elf -rsf auto_app.rsf -icon Fast3DSBank.smdh
 
       - name: Upload compiled artifacts
         uses: actions/upload-artifact@v4
