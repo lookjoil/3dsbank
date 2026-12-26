@@ -38,40 +38,16 @@ jobs:
         run: |
           make
 
-      - name: Build makerom, bannertool & Package CIA
+      - name: Build makerom & Package CIA
         run: |
-          apt-get update && apt-get install -y git build-essential cmake
+          apt-get update && apt-get install -y git build-essential
           GH_HOST="https://github.com"
-
-          # 1. 编译 makerom
           GH_CTR="3DSGuy/Project_CTR"
           git clone --depth 1 "${GH_HOST}/${GH_CTR}.git" /tmp/Project_CTR
           make -C /tmp/Project_CTR/makerom deps
           make -C /tmp/Project_CTR/makerom
 
-          # 2. 编译活跃维护版 bannertool
-          GH_BT="carstene1ns/bannertool"
-          git clone --recursive --depth 1 "${GH_HOST}/${GH_BT}.git" /tmp/bannertool
-          cmake -S /tmp/bannertool -B /tmp/bannertool/build -DCMAKE_BUILD_TYPE=Release
-          cmake --build /tmp/bannertool/build -j$(nproc)
-
-          # 生成 256x128 标准横幅 PNG 与静音 WAV
-          python3 - << 'EOF'
-          import zlib, struct, wave
-          w, h = 256, 128
-          raw = b"".join(b"\x00" + b"\x1b\x3b\x6f" * w for _ in range(h))
-          def chunk(t, d): return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xffffffff)
-          png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b"")
-          open("banner.png", "wb").write(png)
-
-          with wave.open("audio.wav", "wb") as f:
-              f.setnchannels(1); f.setsampwidth(2); f.setframerate(22050)
-              f.writeframes(b"\x00\x00" * 2205)
-          EOF
-
-          /tmp/bannertool/build/bannertool makebanner -i banner.png -a audio.wav -o banner.bin
-
-          # 3. 生成 RSF（Logo 设为 None 跳过卡死的蓝色 Homebrew 过渡动画）
+          # 生成 RSF（Logo 设为 None 跳过蓝色 Homebrew 过渡画面）
           python3 - << 'EOF'
           services = [
               "APT:U", "ac:u", "am:net", "boss:U", "cam:u", "cecd:u",
@@ -168,7 +144,7 @@ jobs:
           open("auto_app.rsf", "w").write("\n".join(lines) + "\n")
           EOF
 
-          /tmp/Project_CTR/makerom/bin/makerom -f cia -o Fast3DSBank.cia -elf Fast3DSBank.elf -rsf auto_app.rsf -icon Fast3DSBank.smdh -banner banner.bin
+          /tmp/Project_CTR/makerom/bin/makerom -f cia -o Fast3DSBank.cia -elf Fast3DSBank.elf -rsf auto_app.rsf -icon Fast3DSBank.smdh
 
       - name: Upload compiled artifacts
         uses: actions/upload-artifact@v4
