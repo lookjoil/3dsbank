@@ -17,7 +17,6 @@ jobs:
 
       - name: Prepare standard Makefile and 48x48 icon
         run: |
-          # 如果没有 icon.png，用 Python 内置库生成 48x48 标准 PNG 图标（不依赖 PIL）
           if [ ! -f icon.png ]; then
             python3 - << 'EOF'
           import zlib, struct
@@ -29,7 +28,6 @@ jobs:
           EOF
           fi
 
-          # 直接拷贝官方模板 Makefile 并修改项目名称
           cp /opt/devkitpro/examples/3ds/templates/application/Makefile ./Makefile
           sed -i 's/^APP_TITLE.*/APP_TITLE := Fast3DSBank/' Makefile
           sed -i 's/^APP_DESCRIPTION.*/APP_DESCRIPTION := Fast Native 3DSBank Slot Switcher/' Makefile
@@ -42,26 +40,7 @@ jobs:
 
       - name: Build CIA package
         run: |
-          if [ ! -f banner.png ]; then
-            python3 - << 'EOF'
-          import zlib, struct
-          w, h = 256, 128
-          raw = b"".join(b"\x00" + b"\x1e\x32\x50" * w for _ in range(h))
-          def chunk(t, d): return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xffffffff)
-          png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b"")
-          open("banner.png", "wb").write(png)
-          EOF
-          fi
-          if [ ! -f audio.wav ]; then
-            python3 - << 'EOF'
-          import wave
-          with wave.open("audio.wav", "wb") as f:
-              f.setnchannels(1); f.setsampwidth(2); f.setframerate(22050)
-              f.writeframes(b"\x00\x00" * 2205)
-          EOF
-          fi
-          bannertool makebanner -i banner.png -a audio.wav -o banner.bin
-          makerom -f cia -o Fast3DSBank.cia -elf Fast3DSBank.elf -rsf app.rsf -icon Fast3DSBank.smdh -banner banner.bin
+          makerom -f cia -o Fast3DSBank.cia -elf Fast3DSBank.elf -rsf app.rsf -icon Fast3DSBank.smdh
 
       - name: Upload compiled artifacts
         uses: actions/upload-artifact@v4
