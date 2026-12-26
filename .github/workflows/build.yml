@@ -38,12 +38,14 @@ jobs:
         run: |
           make
 
-      - name: Download makerom & Build CIA package
+      - name: Build makerom from source & Package CIA
         run: |
-          apt-get update && apt-get install -y curl unzip
-          curl -fSL -o makerom.zip "https://github.com"
-          unzip -o makerom.zip
-          chmod +x makerom
+          apt-get update && apt-get install -y git build-essential
+          git clone --depth 1 https://github.com /tmp/Project_CTR
+          make -C /tmp/Project_CTR/makerom deps
+          make -C /tmp/Project_CTR/makerom
+          cp /tmp/Project_CTR/makerom/bin/makerom ./makerom
+          chmod +x ./makerom
           ./makerom -f cia -o Fast3DSBank.cia -elf Fast3DSBank.elf -rsf app.rsf -icon Fast3DSBank.smdh
 
       - name: Upload compiled artifacts
