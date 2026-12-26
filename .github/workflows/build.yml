@@ -44,13 +44,16 @@ jobs:
           GH_HOST="https://github.com"
 
           # 1. 编译 makerom
-          git clone --depth 1 "${GH_HOST}/3DSGuy/Project_CTR.git" /tmp/Project_CTR
+          GH_CTR="3DSGuy/Project_CTR"
+          git clone --depth 1 "${GH_HOST}/${GH_CTR}.git" /tmp/Project_CTR
           make -C /tmp/Project_CTR/makerom deps
           make -C /tmp/Project_CTR/makerom
 
-          # 2. 编译 bannertool 以生成 3DS 系统必需的合法 3D CGFX Banner
-          git clone --recursive --depth 1 "${GH_HOST}/Steveice10/bannertool.git" /tmp/bannertool
-          make -C /tmp/bannertool
+          # 2. 编译活跃维护版 bannertool
+          GH_BT="carstene1ns/bannertool"
+          git clone --recursive --depth 1 "${GH_HOST}/${GH_BT}.git" /tmp/bannertool
+          cmake -S /tmp/bannertool -B /tmp/bannertool/build -DCMAKE_BUILD_TYPE=Release
+          cmake --build /tmp/bannertool/build -j$(nproc)
 
           # 生成 256x128 标准横幅 PNG 与静音 WAV
           python3 - << 'EOF'
@@ -66,7 +69,7 @@ jobs:
               f.writeframes(b"\x00\x00" * 2205)
           EOF
 
-          /tmp/bannertool/output/linux-x86_64/bannertool makebanner -i banner.png -a audio.wav -o banner.bin
+          /tmp/bannertool/build/bannertool makebanner -i banner.png -a audio.wav -o banner.bin
 
           # 3. 生成 RSF（Logo 设为 None 跳过卡死的蓝色 Homebrew 过渡动画）
           python3 - << 'EOF'
