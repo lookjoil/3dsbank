@@ -1,0 +1,56 @@
+name: Build 3DS Homebrew (CIA & 3DSX)
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch: # 允许在网页上手动点击运行
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    # 直接使用 devkitPro 官方预装好所有 3DS 工具链的 Docker 镜像
+    container:
+      image: devkitpro/devkitarm:latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Compile ELF, SMDH and 3DSX
+        run: |
+          make
+
+      - name: Build CIA package
+        run: |
+          # 如果仓库里没有自定义 banner.png 和 audio.wav，自动生成极简默认横幅与静音提示音
+          if [ ! -f banner.png ]; then
+            python3 -c '
+          import zlib, struct
+          w, h = 256, 128
+          raw = b"".join(b"\x00" + b"\x1e\x32\x50" * w for _ in range(h))
+          def chunk(t, d): return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xffffffff)
+          png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b"")
+          open("banner.png", "wb").write(png)
+          '
+          fi
+          if [ ! -f audio.wav ]; then
+            python3 -c '
+          import wave
+          with wave.open("audio.wav", "wb") as f:
+              f.setnchannels(1); f.setsampwidth(2); f.setframerate(22050)
+              f.writeframes(b"\x00\x00" * 2205)
+          '
+          fi
+
+          bannertool makebanner -i banner.png -a audio.wav -o banner.bin
+          makerom -f cia -o Fast3DSBank.cia -elf Fast3DSBank.elf -rsf app.rsf -icon Fast3DSBank.smdh -banner banner.bin
+
+      - name: Upload compiled artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: Fast3DSBank-Release
+          path: |
+            Fast3DSBank.cia
+            Fast3DSBank.3dsx
+            Fast3DSBank.elf
+            Fast3DSBank.smdh
