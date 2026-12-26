@@ -47,12 +47,17 @@ jobs:
           make -C /tmp/Project_CTR/makerom deps
           make -C /tmp/Project_CTR/makerom
 
-          # 直接使用官方自带的完整 standard.rsf 模板，避免手写缺漏任何字段
-          cp /tmp/Project_CTR/makerom/resources/standard.rsf ./auto_app.rsf
+          # 自动搜索仓库或 devkitpro 自带的第一个可用 .rsf 模板
+          RSF_TPL=$(find /tmp/Project_CTR /opt/devkitpro -name "*.rsf" | head -n 1)
+          echo "Using RSF template: $RSF_TPL"
+          cp "$RSF_TPL" ./auto_app.rsf
+
+          # 修改标题、唯一编号、安装到机身 NAND，并确保包含 ns:s 重启服务权限
           sed -i 's/Title *: .*/Title                   : "Fast3DSBank"/' auto_app.rsf
           sed -i 's/ProductCode *: .*/ProductCode             : "CTR-H-F3DB"/' auto_app.rsf
           sed -i 's/UniqueId *: .*/UniqueId                : 0xF3DB0/' auto_app.rsf
           sed -i 's/UseOnSD *: .*/UseOnSD                 : false/' auto_app.rsf
+          sed -i 's/ServiceAccessControl:/ServiceAccessControl:\n    - ns:s/' auto_app.rsf
 
           /tmp/Project_CTR/makerom/bin/makerom -f cia -o Fast3DSBank.cia -elf Fast3DSBank.elf -rsf auto_app.rsf -icon Fast3DSBank.smdh
 
