@@ -38,16 +38,37 @@ jobs:
         run: |
           make
 
-      - name: Build makerom & Package CIA
+      - name: Build makerom, bannertool & Package CIA
         run: |
-          apt-get update && apt-get install -y git build-essential
+          apt-get update && apt-get install -y git build-essential cmake
           GH_HOST="https://github.com"
-          GH_REPO="3DSGuy/Project_CTR"
-          git clone --depth 1 "${GH_HOST}/${GH_REPO}.git" /tmp/Project_CTR
+
+          # 1. 编译 makerom
+          git clone --depth 1 "${GH_HOST}/3DSGuy/Project_CTR.git" /tmp/Project_CTR
           make -C /tmp/Project_CTR/makerom deps
           make -C /tmp/Project_CTR/makerom
 
-          # 修正 Priority 为 48 (0x30) 并调整内核权限以适配 3DS 11.x 固件启动 CIA
+          # 2. 编译 bannertool 以生成 3DS 系统必需的合法 3D CGFX Banner
+          git clone --recursive --depth 1 "${GH_HOST}/Steveice10/bannertool.git" /tmp/bannertool
+          make -C /tmp/bannertool
+
+          # 生成 256x128 标准横幅 PNG 与静音 WAV
+          python3 - << 'EOF'
+          import zlib, struct, wave
+          w, h = 256, 128
+          raw = b"".join(b"\x00" + b"\x1b\x3b\x6f" * w for _ in range(h))
+          def chunk(t, d): return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xffffffff)
+          png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b"")
+          open("banner.png", "wb").write(png)
+
+          with wave.open("audio.wav", "wb") as f:
+              f.setnchannels(1); f.setsampwidth(2); f.setframerate(22050)
+              f.writeframes(b"\x00\x00" * 2205)
+          EOF
+
+          /tmp/bannertool/output/linux-x86_64/bannertool makebanner -i banner.png -a audio.wav -o banner.bin
+
+          # 3. 生成 RSF（Logo 设为 None 跳过卡死的蓝色 Homebrew 过渡动画）
           python3 - << 'EOF'
           services = [
               "APT:U", "ac:u", "am:net", "boss:U", "cam:u", "cecd:u",
@@ -71,12 +92,12 @@ jobs:
               '  CompanyCode             : "00"',
               '  ProductCode             : "CTR-H-F3DB"',
               '  ContentType             : Application',
-              '  Logo                    : Homebrew',
+              '  Logo                    : None',
               'TitleInfo:',
               '  UniqueId                : 0xF3DB0',
               '  Category                : Application',
               'Option:',
-              '  UseOnSD                 : true',
+              '  UseOnSD                 : false',
               '  EnableCompress          : true',
               '  FreeProductCode         : true',
               '  EnableCrypt             : false',
@@ -144,7 +165,7 @@ jobs:
           open("auto_app.rsf", "w").write("\n".join(lines) + "\n")
           EOF
 
-          /tmp/Project_CTR/makerom/bin/makerom -f cia -o Fast3DSBank.cia -elf Fast3DSBank.elf -rsf auto_app.rsf -icon Fast3DSBank.smdh
+          /tmp/Project_CTR/makerom/bin/makerom -f cia -o Fast3DSBank.cia -elf Fast3DSBank.elf -rsf auto_app.rsf -icon Fast3DSBank.smdh -banner banner.bin
 
       - name: Upload compiled artifacts
         uses: actions/upload-artifact@v4
