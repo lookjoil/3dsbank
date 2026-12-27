@@ -12,10 +12,60 @@ static const char* N3DS_DIR  = "sdmc:/Nintendo 3DS";
 static const char* BANK_ROOT = "sdmc:/3DSBank";
 static const char* INI_PATH  = "sdmc:/3DSBank/3DSBank.ini";
 
+// 声明 libctru 内置的 8x8 默认字模数据
+extern const u8 default_font_bin[];
+
+// 保存放大后的 16x16 字模缓冲区 (256 个字符 * 每字符 32 字节)
+static u8 bigFontGfx[256 * 32];
+
 struct SlotItem {
     std::string folderName;
     bool exists;
 };
+
+// 将内置 8x8 字模长宽各放大 2 倍生成清晰的 16x16 大字体
+void initBigConsole(PrintConsole* console) {
+    memset(bigFontGfx, 0, sizeof(bigFontGfx));
+
+    for (int ch = 0; ch < 256; ++ch) {
+        const u8* src = default_font_bin + ch * 8;
+        u8* dst = bigFontGfx + ch * 32;
+
+        for (int y = 0; y < 8; ++y) {
+            u8 row = src[y];
+            u16 wideRow = 0;
+            // 将水平 8 位像素拉伸为 16 位像素
+            for (int x = 0; x < 8; ++x) {
+                if (row & (1 << (7 - x))) {
+                    wideRow |= (3 << ((7 - x) * 2));
+                }
+            }
+            // libctru 16px 宽字体每行占 2 字节（左半 8px + 右半 8px），垂直方向复制两行
+            u8 leftByte  = (wideRow >> 8) & 0xFF;
+            u8 rightByte = wideRow & 0xFF;
+
+            int dstY1 = y * 2;
+            int dstY2 = y * 2 + 1;
+            dst[dstY1 * 2]     = leftByte;
+            dst[dstY1 * 2 + 1] = rightByte;
+            dst[dstY2 * 2]     = leftByte;
+            dst[dstY2 * 2 + 1] = rightByte;
+        }
+    }
+
+    consoleInit(GFX_TOP, console);
+
+    ConsoleFont font;
+    font.gfx         = bigFontGfx;
+    font.asciiOffset = 0;
+    font.numChars    = 256;
+    font.numColors   = 2;
+    font.bpp         = 1;
+    font.width       = 16; // 宽度放大 2 倍 (每行显示 25 个大字)
+    font.height      = 16; // 高度放大 2 倍 (每屏显示 15 行大字)
+
+    consoleSetFont(console, &font);
+}
 
 bool dirExists(const char* path) {
     struct stat st;
@@ -122,7 +172,7 @@ std::vector<SlotItem> getSlots(const std::string& currentSlot) {
 
 bool switchSlot(const std::string& currentSlot, const std::string& targetSlot, std::string& errMsg) {
     if (currentSlot == targetSlot) {
-        errMsg = "Target slot is already active.";
+        errMsg = "Already active!";
         return false;
     }
 
@@ -130,13 +180,13 @@ bool switchSlot(const std::string& currentSlot, const std::string& targetSlot, s
     std::string targetPath = std::string(BANK_ROOT) + "/" + targetSlot;
 
     if (dirExists(N3DS_DIR) && dirExists(backupPath.c_str())) {
-        errMsg = "Conflict: Both Nintendo 3DS and " + currentSlot + " exist!";
+        errMsg = "Conflict: " + currentSlot + " exists!";
         return false;
     }
 
     if (dirExists(N3DS_DIR)) {
         if (rename(N3DS_DIR, backupPath.c_str()) != 0) {
-            errMsg = "Failed to move Nintendo 3DS -> " + currentSlot;
+            errMsg = "Move failed -> " + currentSlot;
             return false;
         }
     }
@@ -144,7 +194,7 @@ bool switchSlot(const std::string& currentSlot, const std::string& targetSlot, s
     if (dirExists(targetPath.c_str())) {
         if (rename(targetPath.c_str(), N3DS_DIR) != 0) {
             rename(backupPath.c_str(), N3DS_DIR);
-            errMsg = "Failed to move " + targetSlot + " -> Nintendo 3DS";
+            errMsg = "Move failed -> N3DS";
             return false;
         }
     } else {
@@ -155,40 +205,49 @@ bool switchSlot(const std::string& currentSlot, const std::string& targetSlot, s
     return true;
 }
 
+// 适配 25列 x 15行 大字屏幕的紧凑清晰排版
 void drawUI(const std::vector<SlotItem>& slots, int cursor, const std::string& currentSlot, const std::string& statusMsg) {
     consoleClear();
-    printf("\x1b[1;1H\x1b[36m=== Fast3DSBank (Native libctru) ===\x1b[0m\n");
-    printf("Active Slot : \x1b[32m%s\x1b[0m\n", currentSlot.c_str());
-    printf("------------------------------------\n");
+    printf("\x1b[1;1H\x1b[36m== Fast3DSBank ==\x1b[0m\n");
+    printf("Active: \x1b[32m%s\x1b[0m\n", currentSlot.c_str());
+    printf("-------------------------\n");
 
-    for (size_t i = 0; i < slots.size(); ++i) {
-        bool isSelected = ((int)i == cursor);
+    // 最多同屏显示 7 个槽位并支持上下滚动
+    int maxVisible = 7;
+    int startIdx = 0;
+    if (cursor >= maxVisible) {
+        startIdx = cursor - maxVisible + 1;
+    }
+    int endIdx = std::min((int)slots.size(), startIdx + maxVisible);
+
+    for (int i = startIdx; i < endIdx; ++i) {
+        bool isSelected = (i == cursor);
         bool isCurrent  = (slots[i].folderName == currentSlot);
 
-        printf("%s %-16s %s\n",
+        printf("%s %-11s %s\n",
                isSelected ? "\x1b[33m>\x1b[0m" : " ",
                slots[i].folderName.c_str(),
                isCurrent ? "\x1b[32m[ACTIVE]\x1b[0m" : (slots[i].exists ? "[READY]" : "\x1b[90m[NEW]\x1b[0m"));
     }
 
-    printf("------------------------------------\n");
-    printf("[UP/DOWN] Select   [A] Switch & Reboot\n");
-    printf("[X] Create New Slot  [START] Exit\n\n");
+    printf("-------------------------\n");
+    printf("[A] Switch  [X] New Slot\n");
+    printf("[START] Exit\n");
     if (!statusMsg.empty()) {
         printf("\x1b[31m%s\x1b[0m\n", statusMsg.c_str());
     }
 }
 
 int main(int argc, char* argv[]) {
-    // 1. 优先初始化图形与控制台，确保立刻接管屏幕画面
     gfxInitDefault();
-    consoleInit(GFX_TOP, nullptr);
-    printf("Initializing Fast3DSBank...\n");
+
+    PrintConsole topConsole;
+    initBigConsole(&topConsole);
+
     gfxFlushBuffers();
     gfxSwapBuffers();
     gspWaitForVBlank();
 
-    // 2. 初始化重启服务 (fsInit 已由 libctru 启动时自动完成，勿重复调用)
     Result nsRes = nsInit();
 
     std::string currentSlot = readCurrentSlot();
@@ -203,9 +262,6 @@ int main(int argc, char* argv[]) {
     }
 
     std::string statusMsg = "";
-    if (R_FAILED(nsRes)) {
-        statusMsg = "Warning: nsInit failed (reboot may require manual).";
-    }
     drawUI(slots, cursor, currentSlot, statusMsg);
 
     while (aptMainLoop()) {
@@ -228,13 +284,14 @@ int main(int argc, char* argv[]) {
             std::string newName = "Slot" + std::to_string(slots.size());
             slots.push_back({newName, false});
             cursor = (int)slots.size() - 1;
-            statusMsg = "Added " + newName + ". Press [A] to switch.";
+            statusMsg = "Added " + newName;
             drawUI(slots, cursor, currentSlot, statusMsg);
         } else if (kDown & KEY_A) {
             std::string target = slots[cursor].folderName;
             if (switchSlot(currentSlot, target, statusMsg)) {
                 consoleClear();
-                printf("\x1b[10;5H\x1b[32mSwitched to %s! Rebooting 3DS...\x1b[0m\n", target.c_str());
+                printf("\x1b[6;2H\x1b[32mSwitched to %s!\x1b[0m\n", target.c_str());
+                printf("\x1b[8;2HRebooting 3DS...\n");
                 gfxFlushBuffers();
                 gfxSwapBuffers();
                 svcSleepThread(500000000ULL);
@@ -242,7 +299,6 @@ int main(int argc, char* argv[]) {
                 if (R_SUCCEEDED(nsRes)) {
                     NS_RebootSystem();
                 } else {
-                    // 备用重启方式：通过 APT 硬件重置
                     APT_HardwareResetAsync();
                 }
                 break;
