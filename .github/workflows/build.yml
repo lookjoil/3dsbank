@@ -37,7 +37,7 @@ jobs:
       - name: Compile ELF, SMDH and 3DSX
         run: |
           make
-          arm-none-eabi-objcopy -O binary Fast3DSBank.elf code.bin
+          /opt/devkitpro/devkitARM/bin/arm-none-eabi-objcopy -O binary Fast3DSBank.elf code.bin
           
       - name: Build makerom & Package CIA
         run: |
