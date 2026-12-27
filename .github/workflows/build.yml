@@ -1,4 +1,4 @@
-name: Build Fast3DSBank & Launcher CIA
+name: Build Native Fast3DSBank CIA
 
 on:
   push:
@@ -34,16 +34,16 @@ jobs:
           sed -i 's/^APP_AUTHOR.*/APP_AUTHOR := Homebrew/' Makefile
           sed -i 's/^TARGET.*/TARGET := Fast3DSBank/' Makefile
 
-      - name: Compile Fast3DSBank.3dsx
+      - name: Compile Fast3DSBank.elf, SMDH and 3DSX
         run: |
           make
 
-      - name: Build makerom & Official 3DSX Forwarder Wrapper
+      - name: Package Native Fast3DSBank.cia with verified RSF & Banner
         run: |
           apt-get update && apt-get install -y git build-essential
           GH_HOST="https://github.com"
 
-          # 1. 编译 makerom 并加入 PATH
+          # 1. 编译 makerom
           GH_CTR="3DSGuy/Project_CTR"
           git clone --depth 1 "${GH_HOST}/${GH_CTR}.git" /tmp/Project_CTR
           make -C /tmp/Project_CTR/makerom deps
@@ -51,42 +51,25 @@ jobs:
           cp /tmp/Project_CTR/makerom/bin/makerom /usr/local/bin/makerom
           chmod +x /usr/local/bin/makerom
 
-          # 2. 拉取官方开源引导壳源码
+          # 2. 仅提取已实机验证通过的官方 RSF 模板（不编译旧引导器代码）
           GH_HBL="yellows8/hblauncher_loader"
           git clone --depth 1 "${GH_HOST}/${GH_HBL}.git" /tmp/hbl_loader
-
-          # 3. 精确替换所有 boot.3dsx 引用为 3ds/Fast3DSBank.3dsx（兼容 /boot.3dsx 与 sdmc:/boot.3dsx）
-          find /tmp/hbl_loader -type f \( -name "*.c" -o -name "*.cpp" -o -name "*.h" \) -exec sed -i 's|/boot\.3dsx|/3ds/Fast3DSBank.3dsx|g' {} +
-          find /tmp/hbl_loader -type f \( -name "*.c" -o -name "*.cpp" -o -name "*.h" \) -exec sed -i 's|boot\.3dsx|3ds/Fast3DSBank.3dsx|g' {} +
-
-          # 4. 精确替换 RSF 中的 UniqueId（原版为 0xd9212）和 ExtSaveDataId 为独立编号 0xF3DB2，彻底避免覆盖原版 HBL
-          find /tmp/hbl_loader -type f -name "*.rsf" -exec sed -i -E 's/UniqueId[[:space:]]*:[[:space:]]*0x[0-9a-fA-F]+/UniqueId : 0xF3DB2/g' {} +
-          find /tmp/hbl_loader -type f -name "*.rsf" -exec sed -i -E 's/ExtSaveDataId[[:space:]]*:[[:space:]]*0x[0-9a-fA-F]+/ExtSaveDataId : 0xF3DB2/g' {} +
-          find /tmp/hbl_loader -type f -name "*.rsf" -exec sed -i -E 's/Title[[:space:]]*:[[:space:]]*".*"/Title : "Fast3DSBank"/g' {} +
-
-          # 替换标题、作者与自定义图标
-          find /tmp/hbl_loader -type f -name "Makefile" -exec sed -i 's/APP_TITLE.*/APP_TITLE := Fast3DSBank/' {} +
-          find /tmp/hbl_loader -type f -name "Makefile" -exec sed -i 's/APP_DESCRIPTION.*/APP_DESCRIPTION := Fast Native 3DSBank Slot Switcher/' {} +
-          if [ -f icon.png ]; then
-            find /tmp/hbl_loader -type f -name "icon.png" -exec cp icon.png {} \;
-          fi
-
-          # 注入 GCC 14 兼容参数与 gspGpuHandle 符号定义
-          find /tmp/hbl_loader -type f -name "Makefile" -exec sed -i 's/-Wall/-Wall -Wno-int-conversion -Wno-incompatible-pointer-types/g' {} +
-          sed -i 's|#include <3ds.h>|#include <3ds.h>\nHandle gspGpuHandle = 0;|g' /tmp/hbl_loader/source/hblauncher_loader.c
-
-          # 5. 编译并封装为独立的 Fast3DSBank_Launcher.cia
-          make -C /tmp/hbl_loader || true
-          ELF_FILE=$(find /tmp/hbl_loader -type f -name "*.elf" | head -n 1)
-          SMDH_FILE=$(find /tmp/hbl_loader -type f -name "*.smdh" | head -n 1)
           RSF_FILE=$(find /tmp/hbl_loader -type f -name "*.rsf" | head -n 1)
+          cp "$RSF_FILE" ./verified_app.rsf
 
-          makerom -f cia -o ./Fast3DSBank_Launcher.cia -elf "$ELF_FILE" -rsf "$RSF_FILE" -icon "$SMDH_FILE" -banner ./banner.bin
+          # 3. 替换为独立 Title ID (0xF3DB2) 和程序名称，并注入 ns:s 硬件重启服务权限
+          sed -i -E 's/UniqueId[[:space:]]*:[[:space:]]*0x[0-9a-fA-F]+/UniqueId : 0xF3DB2/g' ./verified_app.rsf
+          sed -i -E 's/ExtSaveDataId[[:space:]]*:[[:space:]]*0x[0-9a-fA-F]+/ExtSaveDataId : 0xF3DB2/g' ./verified_app.rsf
+          sed -i -E 's/Title[[:space:]]*:[[:space:]]*".*"/Title : "Fast3DSBank"/g' ./verified_app.rsf
+          sed -i 's/ServiceAccessControl:/ServiceAccessControl:\n    - ns:s/' ./verified_app.rsf
+
+          # 4. 直接将你自己的 Fast3DSBank.elf 打包为独立 CIA（无需联网、无需转发器）
+          makerom -f cia -o ./Fast3DSBank.cia -elf ./Fast3DSBank.elf -rsf ./verified_app.rsf -icon ./Fast3DSBank.smdh -banner ./banner.bin
 
       - name: Upload compiled artifacts
         uses: actions/upload-artifact@v4
         with:
           name: Fast3DSBank-Release
           path: |
+            Fast3DSBank.cia
             Fast3DSBank.3dsx
-            Fast3DSBank_Launcher.cia
