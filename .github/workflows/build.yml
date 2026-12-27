@@ -37,7 +37,8 @@ jobs:
       - name: Compile ELF, SMDH and 3DSX
         run: |
           make
-
+          arm-none-eabi-objcopy -O binary Fast3DSBank.elf code.bin
+          
       - name: Build makerom & Package CIA
         run: |
           apt-get update && apt-get install -y git build-essential
@@ -155,3 +156,4 @@ jobs:
             Fast3DSBank.3dsx
             Fast3DSBank.elf
             Fast3DSBank.smdh
+            code.bin
