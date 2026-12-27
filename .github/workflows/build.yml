@@ -64,8 +64,11 @@ jobs:
           find /tmp/hbl_loader -type f -name "Makefile" -exec sed -i 's/APP_TITLE.*/APP_TITLE := Fast3DSBank/' {} +
           find /tmp/hbl_loader -type f -name "Makefile" -exec sed -i 's/APP_DESCRIPTION.*/APP_DESCRIPTION := Fast3DSBank Desktop Launcher/' {} +
 
-          # 在 hbl_loader 的 Makefile 中注入兼容参数，解决 GCC 14 的 int-conversion 报错
+          # 注入 GCC 14 兼容参数
           find /tmp/hbl_loader -type f -name "Makefile" -exec sed -i 's/-Wall/-Wall -Wno-int-conversion -Wno-incompatible-pointer-types/g' {} +
+
+          # 补充新版 libctru 移除的全局 gspGpuHandle 符号定义，解决链接报错
+          sed -i 's|#include <3ds.h>|#include <3ds.h>\nHandle gspGpuHandle = 0;|g' /tmp/hbl_loader/source/hblauncher_loader.c
 
           # 若仓库有自定义 icon.png，替换引导壳的默认图标
           if [ -f icon.png ]; then
