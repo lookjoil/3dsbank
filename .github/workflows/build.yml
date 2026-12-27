@@ -55,27 +55,28 @@ jobs:
           GH_HBL="yellows8/hblauncher_loader"
           git clone --depth 1 "${GH_HOST}/${GH_HBL}.git" /tmp/hbl_loader
 
-          # 3. 替换目标引导路径为 /3ds/Fast3DSBank.3dsx
-          find /tmp/hbl_loader -type f \( -name "*.c" -o -name "*.cpp" \) -exec sed -i 's|/boot.3dsx|/3ds/Fast3DSBank.3dsx|g' {} +
-          find /tmp/hbl_loader -type f \( -name "*.c" -o -name "*.cpp" \) -exec sed -i 's|"boot.3dsx"|"3ds/Fast3DSBank.3dsx"|g' {} +
+          # 3. 精确替换所有 boot.3dsx 引用为 3ds/Fast3DSBank.3dsx（兼容 /boot.3dsx 与 sdmc:/boot.3dsx）
+          find /tmp/hbl_loader -type f \( -name "*.c" -o -name "*.cpp" -o -name "*.h" \) -exec sed -i 's|/boot\.3dsx|/3ds/Fast3DSBank.3dsx|g' {} +
+          find /tmp/hbl_loader -type f \( -name "*.c" -o -name "*.cpp" -o -name "*.h" \) -exec sed -i 's|boot\.3dsx|3ds/Fast3DSBank.3dsx|g' {} +
 
-          # 修改独立 Title ID 为 0xF3DB1，防止与原版 Homebrew Launcher 冲突
-          find /tmp/hbl_loader -type f -name "*.rsf" -exec sed -i 's/0x[dD]9211/0xF3DB1/g' {} +
+          # 4. 精确替换 RSF 中的 UniqueId（原版为 0xd9212）和 ExtSaveDataId 为独立编号 0xF3DB2，彻底避免覆盖原版 HBL
+          find /tmp/hbl_loader -type f -name "*.rsf" -exec sed -i -E 's/UniqueId[[:space:]]*:[[:space:]]*0x[0-9a-fA-F]+/UniqueId : 0xF3DB2/g' {} +
+          find /tmp/hbl_loader -type f -name "*.rsf" -exec sed -i -E 's/ExtSaveDataId[[:space:]]*:[[:space:]]*0x[0-9a-fA-F]+/ExtSaveDataId : 0xF3DB2/g' {} +
+          find /tmp/hbl_loader -type f -name "*.rsf" -exec sed -i -E 's/Title[[:space:]]*:[[:space:]]*".*"/Title : "Fast3DSBank"/g' {} +
+
+          # 替换标题、作者与自定义图标
           find /tmp/hbl_loader -type f -name "Makefile" -exec sed -i 's/APP_TITLE.*/APP_TITLE := Fast3DSBank/' {} +
-          find /tmp/hbl_loader -type f -name "Makefile" -exec sed -i 's/APP_DESCRIPTION.*/APP_DESCRIPTION := Fast3DSBank Desktop Launcher/' {} +
+          find /tmp/hbl_loader -type f -name "Makefile" -exec sed -i 's/APP_DESCRIPTION.*/APP_DESCRIPTION := Fast Native 3DSBank Slot Switcher/' {} +
+          if [ -f icon.png ]; then
+            find /tmp/hbl_loader -type f -name "icon.png" -exec cp icon.png {} \;
+          fi
 
           # 注入 GCC 14 兼容参数与 gspGpuHandle 符号定义
           find /tmp/hbl_loader -type f -name "Makefile" -exec sed -i 's/-Wall/-Wall -Wno-int-conversion -Wno-incompatible-pointer-types/g' {} +
           sed -i 's|#include <3ds.h>|#include <3ds.h>\nHandle gspGpuHandle = 0;|g' /tmp/hbl_loader/source/hblauncher_loader.c
 
-          if [ -f icon.png ]; then
-            find /tmp/hbl_loader -type f -name "icon.png" -exec cp icon.png {} \;
-          fi
-
-          # 4. 编译生成 hbl_loader.elf 和 hbl_loader.smdh
+          # 5. 编译并封装为独立的 Fast3DSBank_Launcher.cia
           make -C /tmp/hbl_loader || true
-
-          # 5. 使用 hbl_loader 自带的官方 RSF + 你仓库根目录里合法的 ./banner.bin 封装为 CIA
           ELF_FILE=$(find /tmp/hbl_loader -type f -name "*.elf" | head -n 1)
           SMDH_FILE=$(find /tmp/hbl_loader -type f -name "*.smdh" | head -n 1)
           RSF_FILE=$(find /tmp/hbl_loader -type f -name "*.rsf" | head -n 1)
