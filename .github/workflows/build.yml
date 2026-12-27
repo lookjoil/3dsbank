@@ -51,19 +51,32 @@ jobs:
           cp /tmp/Project_CTR/makerom/bin/makerom /usr/local/bin/makerom
           chmod +x /usr/local/bin/makerom
 
-          # 2. 仅提取已实机验证通过的官方 RSF 模板（不编译旧引导器代码）
+          # 2. 仅提取已实机验证通过的官方 RSF 模板
           GH_HBL="yellows8/hblauncher_loader"
           git clone --depth 1 "${GH_HOST}/${GH_HBL}.git" /tmp/hbl_loader
           RSF_FILE=$(find /tmp/hbl_loader -type f -name "*.rsf" | head -n 1)
           cp "$RSF_FILE" ./verified_app.rsf
 
-          # 3. 替换为独立 Title ID (0xF3DB2) 和程序名称，并注入 ns:s 硬件重启服务权限
-          sed -i -E 's/UniqueId[[:space:]]*:[[:space:]]*0x[0-9a-fA-F]+/UniqueId : 0xF3DB2/g' ./verified_app.rsf
-          sed -i -E 's/ExtSaveDataId[[:space:]]*:[[:space:]]*0x[0-9a-fA-F]+/ExtSaveDataId : 0xF3DB2/g' ./verified_app.rsf
-          sed -i -E 's/Title[[:space:]]*:[[:space:]]*".*"/Title : "Fast3DSBank"/g' ./verified_app.rsf
-          sed -i 's/ServiceAccessControl:/ServiceAccessControl:\n    - ns:s/' ./verified_app.rsf
+          # 3. 用 Python 保持原文件缩进格式，安全替换编号并注入 ns:s 服务权限
+          python3 - << 'EOF'
+          import re
+          text = open("verified_app.rsf", "r", encoding="utf-8").read()
+          text = re.sub(r'(UniqueId\s*:\s*)0x[0-9a-fA-F]+', r'\g<1>0xF3DB2', text)
+          text = re.sub(r'(ExtSaveDataId\s*:\s*)0x[0-9a-fA-F]+', r'\g<1>0xF3DB2', text)
+          text = re.sub(r'(Title\s*:\s*)".*"', r'\g<1>"Fast3DSBank"', text)
 
-          # 4. 直接将你自己的 Fast3DSBank.elf 打包为独立 CIA（无需联网、无需转发器）
+          # 自动匹配 ServiceAccessControl 下一行的真实缩进，在相同缩进下插入 ns:s
+          if "ns:s" not in text:
+              text = re.sub(
+                  r'(ServiceAccessControl:\s*\n)([ \t]+-\s*)',
+                  r'\g<1>\g<2>ns:s\n\g<2>',
+                  text,
+                  count=1
+              )
+          open("verified_app.rsf", "w", encoding="utf-8").write(text)
+          EOF
+
+          # 4. 打包独立的 Fast3DSBank.cia
           makerom -f cia -o ./Fast3DSBank.cia -elf ./Fast3DSBank.elf -rsf ./verified_app.rsf -icon ./Fast3DSBank.smdh -banner ./banner.bin
 
       - name: Upload compiled artifacts
