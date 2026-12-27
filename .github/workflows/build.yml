@@ -47,48 +47,7 @@ jobs:
           make -C /tmp/Project_CTR/makerom deps
           make -C /tmp/Project_CTR/makerom
 
-          # 生成包含合法 DICT 与 CGFX 场景头的 banner.bin（纯本地零网络依赖）
-          python3 - << 'EOF'
-          import struct, zlib
-
-          # 构造完整 CGFX (含 DATA 区块与空 DICT 根节点，满足 HOME 菜单图形解析器)
-          cgfx = bytearray(0x80)
-          cgfx[0:4] = b"CGFX"
-          struct.pack_into("<HHII", cgfx, 4, 0xFEFF, 0x14, 0x01000000, len(cgfx))
-          struct.pack_into("<I", cgfx, 0x10, 1)
-          cgfx[0x14:0x18] = b"DATA"
-          struct.pack_into("<I", cgfx, 0x18, len(cgfx) - 0x14)
-          # DICT 字典头位于 0x60
-          cgfx[0x60:0x64] = b"DICT"
-          struct.pack_into("<II", cgfx, 0x64, 0x1C, 0)
-          struct.pack_into("<IIHH", cgfx, 0x6C, 0xFFFFFFFF, 0x00010001, 0, 0)
-
-          # 构造标准 BCWAV 静音音频 (0x80 字节)
-          bcwav = bytearray(0x80)
-          bcwav[0:4] = b"CWAV"
-          struct.pack_into("<HHIIHH", bcwav, 4, 0xFEFF, 0x40, 0x02010000, len(bcwav), 2, 0)
-          struct.pack_into("<IIII", bcwav, 0x14, 0x7000, 0x40, 0x20, 0x7001)
-          struct.pack_into("<II", bcwav, 0x24, 0x60, 0x20)
-          bcwav[0x40:0x44] = b"INFO"
-          struct.pack_into("<IBBI", bcwav, 0x44, 0x20, 0, 0, 22050)
-          bcwav[0x60:0x64] = b"DATA"
-          struct.pack_into("<I", bcwav, 0x64, 0x20)
-
-          comp_cgfx = zlib.compress(bytes(cgfx))
-          pad_len = (16 - (len(comp_cgfx) % 16)) % 16
-          comp_cgfx_padded = comp_cgfx + (b"\x00" * pad_len)
-
-          cbmd = bytearray(0x88)
-          cbmd[0:4] = b"CBMD"
-          cgfx_offset = 0x88
-          bcwav_offset = 0x88 + len(comp_cgfx_padded)
-          struct.pack_into("<I", cbmd, 0x08, cgfx_offset)
-          struct.pack_into("<I", cbmd, 0x84, bcwav_offset)
-
-          open("banner.bin", "wb").write(bytes(cbmd) + comp_cgfx_padded + bytes(bcwav))
-          EOF
-
-          # 生成标准 RSF
+          # 生成标准 RSF 配置
           python3 - << 'EOF'
           services = [
               "APT:U", "ac:u", "am:net", "boss:U", "cam:u", "cecd:u",
