@@ -72,16 +72,15 @@ jobs:
             find /tmp/hbl_loader -type f -name "icon.png" -exec cp icon.png {} \;
           fi
 
-          # 4. 编译生成 hbl_loader.elf 和 hbl_loader.smdh（忽略原版 Makefile 末尾打包行语法报错）
+          # 4. 编译生成 hbl_loader.elf 和 hbl_loader.smdh
           make -C /tmp/hbl_loader || true
 
-          # 5. 直接使用原仓库自带的现成 RSF 与官方合法 3D Banner 封装为 CIA
+          # 5. 使用 hbl_loader 自带的官方 RSF + 你仓库根目录里合法的 ./banner.bin 封装为 CIA
           ELF_FILE=$(find /tmp/hbl_loader -type f -name "*.elf" | head -n 1)
           SMDH_FILE=$(find /tmp/hbl_loader -type f -name "*.smdh" | head -n 1)
           RSF_FILE=$(find /tmp/hbl_loader -type f -name "*.rsf" | head -n 1)
-          BANNER_FILE=$(find /tmp/hbl_loader -type f -name "banner.bin" | head -n 1)
 
-          makerom -f cia -o ./Fast3DSBank_Launcher.cia -elf "$ELF_FILE" -rsf "$RSF_FILE" -icon "$SMDH_FILE" -banner "$BANNER_FILE"
+          makerom -f cia -o ./Fast3DSBank_Launcher.cia -elf "$ELF_FILE" -rsf "$RSF_FILE" -icon "$SMDH_FILE" -banner ./banner.bin
 
       - name: Upload compiled artifacts
         uses: actions/upload-artifact@v4
