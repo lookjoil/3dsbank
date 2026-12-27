@@ -64,21 +64,24 @@ jobs:
           find /tmp/hbl_loader -type f -name "Makefile" -exec sed -i 's/APP_TITLE.*/APP_TITLE := Fast3DSBank/' {} +
           find /tmp/hbl_loader -type f -name "Makefile" -exec sed -i 's/APP_DESCRIPTION.*/APP_DESCRIPTION := Fast3DSBank Desktop Launcher/' {} +
 
-          # 注入 GCC 14 兼容参数
+          # 注入 GCC 14 兼容参数与 gspGpuHandle 符号定义
           find /tmp/hbl_loader -type f -name "Makefile" -exec sed -i 's/-Wall/-Wall -Wno-int-conversion -Wno-incompatible-pointer-types/g' {} +
-
-          # 补充新版 libctru 移除的全局 gspGpuHandle 符号定义，解决链接报错
           sed -i 's|#include <3ds.h>|#include <3ds.h>\nHandle gspGpuHandle = 0;|g' /tmp/hbl_loader/source/hblauncher_loader.c
 
-          # 若仓库有自定义 icon.png，替换引导壳的默认图标
           if [ -f icon.png ]; then
             find /tmp/hbl_loader -type f -name "icon.png" -exec cp icon.png {} \;
           fi
 
-          # 4. 编译生成带有完整 3D Banner 的转发器 CIA
-          make -C /tmp/hbl_loader
-          FOUND_CIA=$(find /tmp/hbl_loader -type f -name "*.cia" | head -n 1)
-          cp "$FOUND_CIA" ./Fast3DSBank_Launcher.cia
+          # 4. 编译生成 hbl_loader.elf 和 hbl_loader.smdh（忽略原版 Makefile 末尾打包行语法报错）
+          make -C /tmp/hbl_loader || true
+
+          # 5. 直接使用原仓库自带的现成 RSF 与官方合法 3D Banner 封装为 CIA
+          ELF_FILE=$(find /tmp/hbl_loader -type f -name "*.elf" | head -n 1)
+          SMDH_FILE=$(find /tmp/hbl_loader -type f -name "*.smdh" | head -n 1)
+          RSF_FILE=$(find /tmp/hbl_loader -type f -name "*.rsf" | head -n 1)
+          BANNER_FILE=$(find /tmp/hbl_loader -type f -name "banner.bin" | head -n 1)
+
+          makerom -f cia -o ./Fast3DSBank_Launcher.cia -elf "$ELF_FILE" -rsf "$RSF_FILE" -icon "$SMDH_FILE" -banner "$BANNER_FILE"
 
       - name: Upload compiled artifacts
         uses: actions/upload-artifact@v4
