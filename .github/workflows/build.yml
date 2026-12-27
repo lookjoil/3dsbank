@@ -1,4 +1,4 @@
-name: Export Verified RSF & Build CIA
+name: Build Native Fast3DSBank CIA
 
 on:
   push:
@@ -38,46 +38,21 @@ jobs:
         run: |
           make
 
-      - name: Package with Verified RSF & Export app.rsf
+      - name: Package Standalone Fast3DSBank.cia
         run: |
           apt-get update && apt-get install -y git build-essential
           GH_HOST="https://github.com"
-
           GH_CTR="3DSGuy/Project_CTR"
           git clone --depth 1 "${GH_HOST}/${GH_CTR}.git" /tmp/Project_CTR
           make -C /tmp/Project_CTR/makerom deps
           make -C /tmp/Project_CTR/makerom
-          cp /tmp/Project_CTR/makerom/bin/makerom /usr/local/bin/makerom
-          chmod +x /usr/local/bin/makerom
 
-          GH_HBL="yellows8/hblauncher_loader"
-          git clone --depth 1 "${GH_HOST}/${GH_HBL}.git" /tmp/hbl_loader
-          RSF_FILE=$(find /tmp/hbl_loader -type f -name "*.rsf" | head -n 1)
-          cp "$RSF_FILE" ./app.rsf
+          /tmp/Project_CTR/makerom/bin/makerom -f cia -o ./Fast3DSBank.cia -elf ./Fast3DSBank.elf -rsf ./app.rsf -icon ./Fast3DSBank.smdh -banner ./banner.bin
 
-          python3 - << 'EOF'
-          import re
-          text = open("app.rsf", "r", encoding="utf-8").read()
-          text = re.sub(r'(UniqueId\s*:\s*)0x[0-9a-fA-F]+', r'\g<1>0xF3DB2', text)
-          text = re.sub(r'(ExtSaveDataId\s*:\s*)0x[0-9a-fA-F]+', r'\g<1>0xF3DB2', text)
-          text = re.sub(r'(Title\s*:\s*)".*"', r'\g<1>"Fast3DSBank"', text)
-          if "ns:s" not in text:
-              text = re.sub(
-                  r'(ServiceAccessControl:\s*\n)([ \t]+-\s*)',
-                  r'\g<1>\g<2>ns:s\n\g<2>',
-                  text,
-                  count=1
-              )
-          open("app.rsf", "w", encoding="utf-8").write(text)
-          EOF
-
-          makerom -f cia -o ./Fast3DSBank.cia -elf ./Fast3DSBank.elf -rsf ./app.rsf -icon ./Fast3DSBank.smdh -banner ./banner.bin
-
-      - name: Upload compiled artifacts & verified app.rsf
+      - name: Upload compiled artifacts
         uses: actions/upload-artifact@v4
         with:
           name: Fast3DSBank-Release
           path: |
             Fast3DSBank.cia
             Fast3DSBank.3dsx
-            app.rsf
