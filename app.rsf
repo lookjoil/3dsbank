@@ -3,14 +3,14 @@ BasicInfo:
   CompanyCode             : "00"
   ProductCode             : "CTR-H-F3DB"
   ContentType             : Application
-  Logo                    : Homebrew
+  Logo                    : None
 
 TitleInfo:
-  UniqueId                : 0xF3DB0
+  UniqueId                : 0xF3DB2
   Category                : Application
 
 Option:
-  UseOnSD                 : false
+  UseOnSD                 : true
   EnableCompress          : true
   FreeProductCode         : true
   EnableCrypt             : false
@@ -21,7 +21,7 @@ AccessControlInfo:
   DescVersion             : 2
   ReleaseKernelMajor      : "02"
   ReleaseKernelMinor      : "33"
-  ExtSaveDataId           : 0xF3DB0
+  ExtSaveDataId           : 0xF3DB2
   FileSystemAccess:
     - DirectSdmc
   IoAccessControl:
@@ -29,7 +29,7 @@ AccessControlInfo:
     - FsMountNandRoWrite
   IdealProcessor          : 0
   AffinityMask            : 1
-  Priority                : 16
+  Priority                : 48
   MaxCpu                  : 0x9E
   DisableDebug            : false
   EnableForceDebug        : false
@@ -47,6 +47,91 @@ AccessControlInfo:
   EnableL2Cache           : false
   MemoryType              : Application
   HandleTableSize         : 512
+  ServiceAccessControl:
+    - ns:s
+    - APT:U
+    - ac:u
+    - am:net
+    - boss:U
+    - cam:u
+    - cecd:u
+    - cfg:u
+    - dlpmc:u
+    - dsp::DSP
+    - frd:u
+    - fs:USER
+    - gsp::Gpu
+    - hid:USER
+    - http:C
+    - ir:USER
+    - ir:rst
+    - mic:u
+    - ndm:u
+    - news:u
+    - nfc:u
+    - nim:aoc
+    - nwm::UDS
+    - ptm:u
+    - pxi:dev
+    - soc:U
+    - ssl:C
+    - y2r:u
+  SystemCallAccess:
+    SysCall_1: 0x01
+    SysCall_2: 0x02
+    SysCall_3: 0x03
+    SysCall_4: 0x04
+    SysCall_5: 0x05
+    SysCall_6: 0x06
+    SysCall_7: 0x07
+    SysCall_8: 0x08
+    SysCall_9: 0x09
+    SysCall_10: 0x0A
+    SysCall_11: 0x0B
+    SysCall_12: 0x0C
+    SysCall_13: 0x0D
+    SysCall_14: 0x0E
+    SysCall_15: 0x0F
+    SysCall_19: 0x13
+    SysCall_20: 0x14
+    SysCall_21: 0x15
+    SysCall_22: 0x16
+    SysCall_23: 0x17
+    SysCall_24: 0x18
+    SysCall_25: 0x19
+    SysCall_26: 0x1A
+    SysCall_27: 0x1B
+    SysCall_28: 0x1C
+    SysCall_29: 0x1D
+    SysCall_30: 0x1E
+    SysCall_31: 0x1F
+    SysCall_32: 0x20
+    SysCall_33: 0x21
+    SysCall_34: 0x22
+    SysCall_35: 0x23
+    SysCall_36: 0x24
+    SysCall_37: 0x25
+    SysCall_39: 0x27
+    SysCall_40: 0x28
+    SysCall_41: 0x29
+    SysCall_42: 0x2A
+    SysCall_43: 0x2B
+    SysCall_44: 0x2C
+    SysCall_45: 0x2D
+    SysCall_46: 0x2E
+    SysCall_47: 0x2F
+    SysCall_48: 0x30
+    SysCall_49: 0x31
+    SysCall_50: 0x32
+    SysCall_53: 0x35
+    SysCall_54: 0x36
+    SysCall_55: 0x37
+    SysCall_56: 0x38
+    SysCall_57: 0x39
+    SysCall_58: 0x3A
+    SysCall_59: 0x3B
+    SysCall_60: 0x3C
+    SysCall_61: 0x3D
 
 SystemControlInfo:
   SaveDataSize            : 0KB
@@ -54,9 +139,19 @@ SystemControlInfo:
   StackSize               : 0x40000
   Dependency:
     am: 0x0004013000001502L
+    boss: 0x0004013000003402L
     cfg: 0x0004013000001702L
+    dsp: 0x0004013000001a02L
     fs: 0x0004013000001102L
     gsp: 0x0004013000001c02L
     hid: 0x0004013000001d02L
+    http: 0x0004013000002902L
+    ir: 0x0004013000003302L
+    ndm: 0x0004013000002b02L
+    nim: 0x0004013000002c02L
     ns: 0x0004013000008002L
+    nwm: 0x0004013000002d02L
     ptm: 0x0004013000002202L
+    pxi: 0x0004013000001e02L
+    soc: 0x0004013000002e02L
+    ssl: 0x0004013000002f02L
