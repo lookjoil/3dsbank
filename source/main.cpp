@@ -8,11 +8,14 @@
 #include <unordered_map>
 #include <sys/stat.h>
 #include <dirent.h>
+#include <unordered_set>
 
 static const char* N3DS_DIR         = "sdmc:/Nintendo 3DS";
 static const char* BANK_ROOT        = "sdmc:/3DSBank";
 static const char* INI_PATH         = "sdmc:/3DSBank/3DSBank.ini";
 static const char* TITLE_CACHE_PATH = "sdmc:/3DSBank/titles.txt";
+static const char* ICON_PACK_PATH   = "sdmc:/3DSBank/icons.dat";
+
 
 extern const u8 default_font_bin[];
 
@@ -343,6 +346,71 @@ std::string decodeUtf16LeToUtf8(const u8* rawBytes, size_t maxChars) {
     return out.substr(first, last - first + 1);
 }
 
+// 单文件图标打包格式：每条记录固定 16 字节 TitleID + 1152 字节 RGB565 图标 = 1168 字节
+#pragma pack(push, 1)
+struct IconCacheRecord {
+    char titleId[16];
+    u16 pixels[24 * 24];
+};
+#pragma pack(pop)
+
+std::unordered_map<std::string, std::string> loadTitleCacheMap() {
+    std::unordered_map<std::string, std::string> map;
+    const char* paths[2] = { TITLE_CACHE_PATH, "sdmc:/3ds/titles.txt" };
+    for (const char* p : paths) {
+        FILE* f = fopen(p, "r");
+        if (!f) continue;
+        char line[256];
+        while (fgets(line, sizeof(line), f)) {
+            std::string s(line);
+            size_t eq = s.find('=');
+            if (eq == std::string::npos) continue;
+            std::string k = toUpperStr(trim(s.substr(0, eq)));
+            std::string v = trim(s.substr(eq + 1));
+            if (k.size() == 16 && !v.empty() && !map.count(k)) {
+                map[k] = v;
+            }
+        }
+        fclose(f);
+    }
+    return map;
+}
+
+// 一次性顺序读取整个 icons.dat 到内存（耗时 < 10ms）
+std::unordered_map<std::string, std::vector<u16>> loadAllCachedIcons() {
+    std::unordered_map<std::string, std::vector<u16>> iconMap;
+    FILE* f = fopen(ICON_PACK_PATH, "rb");
+    if (!f) return iconMap;
+    IconCacheRecord rec;
+    while (fread(&rec, sizeof(IconCacheRecord), 1, f) == 1) {
+        std::string id(rec.titleId, 16);
+        iconMap[id] = std::vector<u16>(rec.pixels, rec.pixels + 24 * 24);
+    }
+    fclose(f);
+    return iconMap;
+}
+
+void appendTitleCache(const std::string& fullTitleId, const std::string& titleName) {
+    if (titleName.empty() || titleName == fullTitleId) return;
+    ensureDir(BANK_ROOT);
+    FILE* f = fopen(TITLE_CACHE_PATH, "a");
+    if (!f) return;
+    fprintf(f, "%s=%s\n", fullTitleId.c_str(), titleName.c_str());
+    fclose(f);
+}
+
+void appendIconCache(const std::string& fullTitleId, const u16* iconData) {
+    if (fullTitleId.size() != 16 || !iconData) return;
+    ensureDir(BANK_ROOT);
+    FILE* f = fopen(ICON_PACK_PATH, "ab");
+    if (!f) return;
+    IconCacheRecord rec;
+    memcpy(rec.titleId, fullTitleId.c_str(), 16);
+    memcpy(rec.pixels, iconData, 24 * 24 * sizeof(u16));
+    fwrite(&rec, sizeof(IconCacheRecord), 1, f);
+    fclose(f);
+}
+
 bool loadGameSMDHInfo(u64 titleId, u16* outIcon, std::string& outName) {
     u32 archParams[4] = {
         (u32)(titleId & 0xFFFFFFFF),
@@ -393,6 +461,7 @@ bool loadGameSMDHInfo(u64 titleId, u16* outIcon, std::string& outName) {
 
     return true;
 }
+
 
 
 ////////////////4
@@ -454,11 +523,25 @@ std::string findId0Id1Subpath(const std::string& slotRoot) {
     return fallbackSubpath;
 }
 
+// 辅助函数：一次性读取目录下的所有8位十六进制子文件夹名，避免反复 stat()
+std::unordered_set<std::string> listHex8Subdirs(const std::string& parentDir) {
+    std::unordered_set<std::string> set;
+    DIR* d = opendir(parentDir.c_str());
+    if (!d) return set;
+    struct dirent* ent;
+    while ((ent = readdir(d)) != nullptr) {
+        std::string name = ent->d_name;
+        if (name.size() == 8) {
+            set.insert(name);
+        }
+    }
+    closedir(d);
+    return set;
+}
+
 std::vector<GameItem> scanSlotGames(const std::string& slotName, const std::string& currentSlot) {
     std::vector<GameItem> games;
     std::string slotRoot = getSlotRootPath(slotName, currentSlot);
-    if (!dirExists(slotRoot.c_str())) return games;
-
     std::string idSubpath = findId0Id1Subpath(slotRoot);
     if (idSubpath.empty()) return games;
 
@@ -467,24 +550,25 @@ std::vector<GameItem> scanSlotGames(const std::string& slotName, const std::stri
     std::string updateDir = baseTitleDir + "/0004000e";
     std::string dlcDir    = baseTitleDir + "/0004008c";
 
-    DIR* dir = opendir(appDir.c_str());
-    if (!dir) return games;
+    auto appIds    = listHex8Subdirs(appDir);
+    if (appIds.empty()) return games;
+    auto updateIds = listHex8Subdirs(updateDir);
+    auto dlcIds    = listHex8Subdirs(dlcDir);
 
+    auto cacheMap = loadTitleCacheMap();
+    auto iconMap  = loadAllCachedIcons();
     bool isActiveSlot = (slotName == currentSlot);
 
-    struct dirent* ent;
-    while ((ent = readdir(dir)) != nullptr) {
-        std::string lowId = ent->d_name;
-        if (lowId.size() != 8) continue;
+    int total = (int)appIds.size();
+    int idx = 0;
 
+    for (const std::string& lowId : appIds) {
+        idx++;
         bool validHex = true;
         for (char c : lowId) {
             if (!isxdigit((unsigned char)c)) { validHex = false; break; }
         }
         if (!validHex) continue;
-
-        std::string fullGamePath = appDir + "/" + lowId;
-        if (!dirExists(fullGamePath.c_str())) continue;
 
         std::string upperLow = toUpperStr(lowId);
         std::string fullIdStr = "00040000" + upperLow;
@@ -494,25 +578,57 @@ std::vector<GameItem> scanSlotGames(const std::string& slotName, const std::stri
         item.titleIdLow  = lowId;
         item.fullTitleId = fullIdStr;
         item.titleId     = titleId;
-        item.displayName = fullIdStr;
-        item.hasUpdate   = dirExists((updateDir + "/" + lowId).c_str());
-        item.hasDlc      = dirExists((dlcDir + "/" + lowId).c_str());
-        item.smdhLoaded  = false;
+        item.hasUpdate   = (updateIds.count(lowId) > 0);
+        item.hasDlc      = (dlcIds.count(lowId) > 0);
+        item.smdhLoaded  = true;
         item.hasIcon     = false;
         memset(item.smallIcon, 0, sizeof(item.smallIcon));
 
-        if (isActiveSlot) {
+        bool hasCachedName = (cacheMap.count(fullIdStr) > 0);
+        bool hasCachedIcon = (iconMap.count(fullIdStr) > 0);
+
+        if (hasCachedName) {
+            item.displayName = cacheMap[fullIdStr];
+        } else {
+            item.displayName = fullIdStr;
+        }
+
+        if (hasCachedIcon) {
+            memcpy(item.smallIcon, iconMap[fullIdStr].data(), 24 * 24 * sizeof(u16));
+            item.hasIcon = true;
+        }
+
+        // 仅当在活动槽位且缓存缺失时，才调用系统接口解密读取 SMDH 并增量写入缓存
+        if (isActiveSlot && (!hasCachedName || !hasCachedIcon)) {
+            u8* fb = gfxGetFramebuffer(GFX_TOP, GFX_LEFT, nullptr, nullptr);
+            if (fb) {
+                clearScreen(fb, COL_BG);
+                char msg[64];
+                snprintf(msg, sizeof(msg), "Caching %s (%d/%d)...", slotName.c_str(), idx, total);
+                drawMedText(fb, 24, 100, msg, COL_YELLOW);
+                gfxFlushBuffers();
+                gfxSwapBuffers();
+            }
+
             std::string smdhName;
-            item.hasIcon = loadGameSMDHInfo(titleId, item.smallIcon, smdhName);
-            item.smdhLoaded = true;
-            if (!smdhName.empty()) {
-                item.displayName = smdhName;
+            u16 tmpIcon[24 * 24];
+            if (loadGameSMDHInfo(titleId, tmpIcon, smdhName)) {
+                if (!hasCachedIcon) {
+                    memcpy(item.smallIcon, tmpIcon, 24 * 24 * sizeof(u16));
+                    item.hasIcon = true;
+                    appendIconCache(fullIdStr, tmpIcon);
+                    iconMap[fullIdStr] = std::vector<u16>(tmpIcon, tmpIcon + 24 * 24);
+                }
+                if (!hasCachedName && !smdhName.empty()) {
+                    item.displayName = smdhName;
+                    appendTitleCache(fullIdStr, smdhName);
+                    cacheMap[fullIdStr] = smdhName;
+                }
             }
         }
 
         games.push_back(item);
     }
-    closedir(dir);
 
     std::sort(games.begin(), games.end(), [](const GameItem& a, const GameItem& b) {
         return a.displayName < b.displayName;
