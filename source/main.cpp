@@ -6,16 +6,15 @@
 #include <vector>
 #include <algorithm>
 #include <unordered_map>
+#include <unordered_set>
 #include <sys/stat.h>
 #include <dirent.h>
-#include <unordered_set>
 
 static const char* N3DS_DIR         = "sdmc:/Nintendo 3DS";
 static const char* BANK_ROOT        = "sdmc:/3DSBank";
 static const char* INI_PATH         = "sdmc:/3DSBank/3DSBank.ini";
 static const char* TITLE_CACHE_PATH = "sdmc:/3DSBank/titles.txt";
 static const char* ICON_PACK_PATH   = "sdmc:/3DSBank/icons.dat";
-
 
 extern const u8 default_font_bin[];
 
@@ -24,15 +23,14 @@ static const int SCREEN_H = 240;
 
 struct Color { u8 r, g, b; };
 
-static const Color COL_BG      = { 18,  22,  30};
-static const Color COL_WHITE   = {240, 240, 240};
-static const Color COL_CYAN    = { 80, 220, 255};
-static const Color COL_GREEN   = { 80, 240, 120};
-static const Color COL_YELLOW  = {255, 220,  60};
-static const Color COL_GRAY    = {140, 150, 165};
-static const Color COL_RED     = {255,  90,  90};
-static const Color COL_SEL_BG  = { 40,  55,  80};
-static const Color COL_BOX_BG  = { 28,  36,  52};
+static const Color COL_BG     = { 18,  22,  30};
+static const Color COL_WHITE  = {240, 240, 240};
+static const Color COL_CYAN   = { 80, 220, 255};
+static const Color COL_GREEN  = { 80, 240, 120};
+static const Color COL_YELLOW = {255, 220,  60};
+static const Color COL_GRAY   = {140, 150, 165};
+static const Color COL_RED    = {255,  90,  90};
+static const Color COL_SEL_BG = { 40,  55,  80};
 
 static bool g_hasSysFont = false;
 
@@ -42,13 +40,11 @@ struct SlotItem {
 };
 
 struct GameItem {
-    std::string titleIdLow;
     std::string fullTitleId;
     u64 titleId;
     std::string displayName;
     bool hasUpdate;
     bool hasDlc;
-    bool smdhLoaded;
     bool hasIcon;
     u16 smallIcon[24 * 24];
 };
@@ -93,7 +89,6 @@ inline void blendPixel(u8* fb, int px, int py, Color c, u8 alpha) {
         fb[idx + 2] = (u8)((c.r * a + fb[idx + 2] * inv) / 255);
     }
 }
-//////////2
 void drawSysGlyph(u8* fb, int dstX, int dstY, const fontGlyphPos_s& gpos, Color c, float scale) {
     const u8* sheet = (const u8*)fontGetGlyphSheetTex(NULL, gpos.sheetIndex);
     if (!sheet) return;
@@ -265,7 +260,13 @@ void drawSmallIcon(u8* fb, int dstX, int dstY, const u16* iconData, bool hasIcon
         }
     }
 }
-//////////////3
+#pragma pack(push, 1)
+struct IconCacheRecord {
+    char titleId[16];
+    u16 pixels[24 * 24];
+};
+#pragma pack(pop)
+
 bool dirExists(const char* path) {
     struct stat st;
     return (stat(path, &st) == 0 && S_ISDIR(st.st_mode));
@@ -346,14 +347,6 @@ std::string decodeUtf16LeToUtf8(const u8* rawBytes, size_t maxChars) {
     return out.substr(first, last - first + 1);
 }
 
-// 单文件图标打包格式：每条记录固定 16 字节 TitleID + 1152 字节 RGB565 图标 = 1168 字节
-#pragma pack(push, 1)
-struct IconCacheRecord {
-    char titleId[16];
-    u16 pixels[24 * 24];
-};
-#pragma pack(pop)
-
 std::unordered_map<std::string, std::string> loadTitleCacheMap() {
     std::unordered_map<std::string, std::string> map;
     const char* paths[2] = { TITLE_CACHE_PATH, "sdmc:/3ds/titles.txt" };
@@ -376,7 +369,6 @@ std::unordered_map<std::string, std::string> loadTitleCacheMap() {
     return map;
 }
 
-// 一次性顺序读取整个 icons.dat 到内存（耗时 < 10ms）
 std::unordered_map<std::string, std::vector<u16>> loadAllCachedIcons() {
     std::unordered_map<std::string, std::vector<u16>> iconMap;
     FILE* f = fopen(ICON_PACK_PATH, "rb");
@@ -462,14 +454,8 @@ bool loadGameSMDHInfo(u64 titleId, u16* outIcon, std::string& outName) {
     return true;
 }
 
-
-
-////////////////4
 std::string getSlotRootPath(const std::string& slotName, const std::string& currentSlot) {
-    if (slotName == currentSlot) {
-        return N3DS_DIR;
-    }
-    return std::string(BANK_ROOT) + "/" + slotName;
+    return (slotName == currentSlot) ? std::string(N3DS_DIR) : (std::string(BANK_ROOT) + "/" + slotName);
 }
 
 std::string findId0Id1Subpath(const std::string& slotRoot) {
@@ -494,9 +480,7 @@ std::string findId0Id1Subpath(const std::string& slotRoot) {
             if (!dirExists(id1Path.c_str())) continue;
 
             std::string candidate = id0 + "/" + id1;
-            if (fallbackSubpath.empty()) {
-                fallbackSubpath = candidate;
-            }
+            if (fallbackSubpath.empty()) fallbackSubpath = candidate;
 
             std::string appDir = id1Path + "/title/00040000";
             DIR* dApp = opendir(appDir.c_str());
@@ -523,7 +507,6 @@ std::string findId0Id1Subpath(const std::string& slotRoot) {
     return fallbackSubpath;
 }
 
-// 辅助函数：一次性读取目录下的所有8位十六进制子文件夹名，避免反复 stat()
 std::unordered_set<std::string> listHex8Subdirs(const std::string& parentDir) {
     std::unordered_set<std::string> set;
     DIR* d = opendir(parentDir.c_str());
@@ -531,9 +514,7 @@ std::unordered_set<std::string> listHex8Subdirs(const std::string& parentDir) {
     struct dirent* ent;
     while ((ent = readdir(d)) != nullptr) {
         std::string name = ent->d_name;
-        if (name.size() == 8) {
-            set.insert(name);
-        }
+        if (name.size() == 8) set.insert(name);
     }
     closedir(d);
     return set;
@@ -546,14 +527,10 @@ std::vector<GameItem> scanSlotGames(const std::string& slotName, const std::stri
     if (idSubpath.empty()) return games;
 
     std::string baseTitleDir = slotRoot + "/" + idSubpath + "/title";
-    std::string appDir    = baseTitleDir + "/00040000";
-    std::string updateDir = baseTitleDir + "/0004000e";
-    std::string dlcDir    = baseTitleDir + "/0004008c";
-
-    auto appIds    = listHex8Subdirs(appDir);
+    auto appIds    = listHex8Subdirs(baseTitleDir + "/00040000");
     if (appIds.empty()) return games;
-    auto updateIds = listHex8Subdirs(updateDir);
-    auto dlcIds    = listHex8Subdirs(dlcDir);
+    auto updateIds = listHex8Subdirs(baseTitleDir + "/0004000e");
+    auto dlcIds    = listHex8Subdirs(baseTitleDir + "/0004008c");
 
     auto cacheMap = loadTitleCacheMap();
     auto iconMap  = loadAllCachedIcons();
@@ -570,145 +547,57 @@ std::vector<GameItem> scanSlotGames(const std::string& slotName, const std::stri
         }
         if (!validHex) continue;
 
-        std::string upperLow = toUpperStr(lowId);
-        std::string fullIdStr = "00040000" + upperLow;
+        std::string fullIdStr = "00040000" + toUpperStr(lowId);
         u64 titleId = strtoull(fullIdStr.c_str(), nullptr, 16);
 
         GameItem item;
-        item.titleIdLow  = lowId;
         item.fullTitleId = fullIdStr;
         item.titleId     = titleId;
         item.hasUpdate   = (updateIds.count(lowId) > 0);
         item.hasDlc      = (dlcIds.count(lowId) > 0);
-        item.smdhLoaded  = true;
         item.hasIcon     = false;
         memset(item.smallIcon, 0, sizeof(item.smallIcon));
 
         bool hasCachedName = (cacheMap.count(fullIdStr) > 0);
         bool hasCachedIcon = (iconMap.count(fullIdStr) > 0);
 
-        if (hasCachedName) {
-            item.displayName = cacheMap[fullIdStr];
-        } else {
-            item.displayName = fullIdStr;
-        }
-
-        if (hasCachedIcon) {
-            memcpy(item.smallIcon, iconMap[fullIdStr].data(), 24 * 24 * sizeof(u16));
-            item.hasIcon = true;
-        }
-
-        // 仅当在活动槽位且缓存缺失时，才调用系统接口解密读取 SMDH 并增量写入缓存
-        if (isActiveSlot && (!hasCachedName || !hasCachedIcon)) {
-            u8* fb = gfxGetFramebuffer(GFX_TOP, GFX_LEFT, nullptr, nullptr);
-            if (fb) {
-                clearScreen(fb, COL_BG);
-                char msg[64];
-                snprintf(msg, sizeof(msg), "Caching %s (%d/%d)...", slotName.c_str(), idx, total);
-                drawMedText(fb, 24, 100, msg, COL_YELLOW);
-                gfxFlushBuffers();
-                gfxSwapBuffers();
-            }
-
-            std::string smdhName;
-            u16 tmpIcon[24 * 24];
-            if (loadGameSMDHInfo(titleId, tmpIcon, smdhName)) {
-                if (!hasCachedIcon) {
-                    memcpy(item.smallIcon, tmpIcon, 24 * 24 * sizeof(u16));
-                    item.hasIcon = true;
-                    appendIconCache(fullIdStr, tmpIcon);
-                    iconMap[fullIdStr] = std::vector<u16>(tmpIcon, tmpIcon + 24 * 24);
-                }
-                if (!hasCachedName && !smdhName.empty()) {
-                    item.displayName = smdhName;
-                    appendTitleCache(fullIdStr, smdhName);
-                    cacheMap[fullIdStr] = smdhName;
-                }
-            }
-        }
-
-        games.push_back(item);
-    }
-
-    std::sort(games.begin(), games.end(), [](const GameItem& a, const GameItem& b) {
-        return a.displayName < b.displayName;
-    });
-    return games;
+item.displayName = hasCachedName ? cacheMap[fullIdStr] : fullIdStr;
+if (hasCachedIcon) {
+memcpy(item.smallIcon, iconMap[fullIdStr].data(), 24 * 24 * sizeof(u16));
+item.hasIcon = true;
 }
-
-
-
-bool moveGameBetweenSlots(const std::string& srcSlot, const std::string& dstSlot,
-                          const std::string& currentSlot, const GameItem& game, std::string& errMsg) {
-    if (srcSlot == dstSlot) {
-        errMsg = "Same slot selected!";
-        return false;
-    }
-
-    std::string srcRoot = getSlotRootPath(srcSlot, currentSlot);
-    std::string dstRoot = getSlotRootPath(dstSlot, currentSlot);
-
-    std::string idSubpath = findId0Id1Subpath(srcRoot);
-    if (idSubpath.empty()) {
-        errMsg = "Source ID0/ID1 missing!";
-        return false;
-    }
-
-    std::string dstIdSubpath = findId0Id1Subpath(dstRoot);
-    if (dstIdSubpath.empty()) {
-        dstIdSubpath = idSubpath;
-        size_t slashPos = dstIdSubpath.find('/');
-        std::string id0 = dstIdSubpath.substr(0, slashPos);
-        ensureDir(dstRoot.c_str());
-        ensureDir((dstRoot + "/" + id0).c_str());
-        ensureDir((dstRoot + "/" + dstIdSubpath).c_str());
-    }
-
-    std::string srcTitleBase = srcRoot + "/" + idSubpath + "/title";
-    std::string dstTitleBase = dstRoot + "/" + dstIdSubpath + "/title";
-    ensureDir(dstTitleBase.c_str());
-
-    const char* categories[3] = { "00040000", "0004000e", "0004008c" };
-
-    std::string dstMainGame = dstTitleBase + "/00040000/" + game.titleIdLow;
-    if (dirExists(dstMainGame.c_str())) {
-        errMsg = "Game exists in " + dstSlot + "!";
-        return false;
-    }
-
-    for (const char* cat : categories) {
-        std::string srcCatDir = srcTitleBase + "/" + cat + "/" + game.titleIdLow;
-        if (!dirExists(srcCatDir.c_str())) continue;
-
-        std::string dstCatParent = dstTitleBase + "/" + cat;
-        ensureDir(dstCatParent.c_str());
-        std::string dstCatDir = dstCatParent + "/" + game.titleIdLow;
-
-        if (dirExists(dstCatDir.c_str())) continue;
-
-        if (rename(srcCatDir.c_str(), dstCatDir.c_str()) != 0) {
-            errMsg = std::string("Move failed: ") + cat;
-            return false;
-        }
-    }
-    // 清理源槽位与目标槽位的 Home Menu 桌面图标缓存，强制系统下次进入时刷新桌面
-    const char* homeMenuExtIds[3] = { "00000082", "0000008f", "00000098" };
-    std::string extDirs[2] = {
-        srcRoot + "/" + idSubpath + "/extdata/00000000",
-        dstRoot + "/" + dstIdSubpath + "/extdata/00000000"
-    };
-    for (const auto& baseExt : extDirs) {
-        for (const char* extId : homeMenuExtIds) {
-            std::string cachePath = baseExt + "/" + extId;
-            if (dirExists(cachePath.c_str())) {
-                // 重命名或删除缓存目录中的 SaveData.dat 触发桌面重建
-                std::string saveDat = cachePath + "/00000000/00000001";
-                remove(saveDat.c_str());
-            }
-        }
-    }
-
-    return true;
+if (isActiveSlot && (!hasCachedName || !hasCachedIcon)) {
+u8* fb = gfxGetFramebuffer(GFX_TOP, GFX_LEFT, nullptr, nullptr);
+if (fb) {
+clearScreen(fb, COL_BG);
+char msg[64];
+snprintf(msg, sizeof(msg), "Caching %s (%d/%d)...", slotName.c_str(), idx, total);
+drawMedText(fb, 24, 100, msg, COL_YELLOW);
+gfxFlushBuffers();
+gfxSwapBuffers();
+}
+std::string smdhName;
+u16 tmpIcon[24 * 24];
+if (loadGameSMDHInfo(titleId, tmpIcon, smdhName)) {
+if (!hasCachedIcon) {
+memcpy(item.smallIcon, tmpIcon, 24 * 24 * sizeof(u16));
+item.hasIcon = true;
+appendIconCache(fullIdStr, tmpIcon);
+iconMap[fullIdStr] = std::vector(tmpIcon, tmpIcon + 24 * 24);
+}
+if (!hasCachedName && !smdhName.empty()) {
+item.displayName = smdhName;
+appendTitleCache(fullIdStr, smdhName);
+cacheMap[fullIdStr] = smdhName;
+}
+}
+}
+games.push_back(item);
+}
+std::sort(games.begin(), games.end(), [](const GameItem& a, const GameItem& b) {
+return a.displayName < b.displayName;
+});
+return games;
 }
 
 std::string readCurrentSlot() {
@@ -726,11 +615,7 @@ std::string readCurrentSlot() {
         std::string val = trim(str.substr(eqPos + 1));
 
         if (key == "FOLDER_SLOT" && !val.empty()) {
-            if (isdigit((unsigned char)val[0])) {
-                current = "Slot" + val;
-            } else {
-                current = val;
-            }
+            current = isdigit((unsigned char)val[0]) ? ("Slot" + val) : val;
             break;
         } else if ((key == "CURRENT_SLOT" || key == "Slot") && !val.empty()) {
             current = val;
@@ -758,7 +643,6 @@ void writeCurrentSlot(const std::string& slotName) {
 std::vector<SlotItem> getSlots(const std::string& currentSlot) {
     std::vector<SlotItem> list;
     ensureDir(BANK_ROOT);
-
     list.push_back({currentSlot, true});
 
     DIR* dir = opendir(BANK_ROOT);
@@ -779,20 +663,14 @@ std::vector<SlotItem> getSlots(const std::string& currentSlot) {
         std::string defaultName = "Slot" + std::to_string(i);
         bool found = false;
         for (const auto& item : list) {
-            if (item.folderName == defaultName) {
-                found = true;
-                break;
-            }
+            if (item.folderName == defaultName) { found = true; break; }
         }
-        if (!found) {
-            list.push_back({defaultName, false});
-        }
+        if (!found) list.push_back({defaultName, false});
     }
 
     std::sort(list.begin(), list.end(), [](const SlotItem& a, const SlotItem& b) {
         return a.folderName < b.folderName;
     });
-
     return list;
 }
 
@@ -830,7 +708,7 @@ bool switchSlot(const std::string& currentSlot, const std::string& targetSlot, s
     writeCurrentSlot(targetSlot);
     return true;
 }
-/////////////////5
+
 void renderMainUI(const std::vector<SlotItem>& slots, int cursor, const std::string& currentSlot, const std::string& statusMsg) {
     u8* fb = gfxGetFramebuffer(GFX_TOP, GFX_LEFT, nullptr, nullptr);
     clearScreen(fb, COL_BG);
@@ -852,8 +730,7 @@ void renderMainUI(const std::vector<SlotItem>& slots, int cursor, const std::str
             drawMedText(fb, 12, rowY + 4, ">", COL_YELLOW);
         }
 
-        Color nameCol = isSelected ? COL_YELLOW : COL_WHITE;
-        drawMedText(fb, 30, rowY + 4, slots[i].folderName, nameCol);
+        drawMedText(fb, 30, rowY + 4, slots[i].folderName, isSelected ? COL_YELLOW : COL_WHITE);
 
         if (isCurrent) {
             drawMedText(fb, 260, rowY + 4, "[ACTIVE]", COL_GREEN);
@@ -875,14 +752,7 @@ void renderMainUI(const std::vector<SlotItem>& slots, int cursor, const std::str
     gfxSwapBuffers();
 }
 
-void renderGamesUI(const std::string& inspectSlot,
-                   const std::vector<GameItem>& games,
-                   int gameCursor,
-                   bool selectingTarget,
-                   const std::vector<SlotItem>& targetSlots,
-                   int targetCursor,
-                   const std::string& statusMsg,
-                   bool isSuccessMsg) {
+void renderGamesUI(const std::string& inspectSlot, const std::vector<GameItem>& games, int gameCursor) {
     u8* fb = gfxGetFramebuffer(GFX_TOP, GFX_LEFT, nullptr, nullptr);
     clearScreen(fb, COL_BG);
 
@@ -922,39 +792,11 @@ void renderGamesUI(const std::string& inspectSlot,
         }
     }
 
-    if (selectingTarget && !targetSlots.empty()) {
-        drawRect(fb, 40, 42, 320, 142, COL_BOX_BG);
-        drawRect(fb, 40, 42, 320, 2, COL_YELLOW);
-        drawRect(fb, 40, 182, 320, 2, COL_YELLOW);
-        drawMedText(fb, 52, 48, "Move game to:", COL_YELLOW);
-
-        int maxPop = 4;
-        int pStart = (targetCursor >= maxPop) ? (targetCursor - maxPop + 1) : 0;
-        int pEnd = std::min((int)targetSlots.size(), pStart + maxPop);
-        int py = 74;
-        for (int i = pStart; i < pEnd; ++i) {
-            bool sel = (i == targetCursor);
-            if (sel) {
-                drawRect(fb, 50, py - 2, 300, 22, COL_SEL_BG);
-                drawMedText(fb, 54, py + 2, ">", COL_GREEN);
-            }
-            drawMedText(fb, 72, py + 2, targetSlots[i].folderName, sel ? COL_GREEN : COL_WHITE);
-            py += 25;
-        }
-    }
-
     drawRect(fb, 8, 195, 384, 1, COL_GRAY);
     if (!games.empty()) {
         drawMedText(fb, 10, 201, "ID:" + games[gameCursor].fullTitleId, COL_GRAY);
     }
-
-    if (!statusMsg.empty()) {
-        drawMedText(fb, 10, 221, statusMsg, isSuccessMsg ? COL_GREEN : COL_RED);
-    } else if (selectingTarget) {
-        drawMedText(fb, 10, 221, "[A]Confirm Move   [B]Cancel", COL_YELLOW);
-    } else {
-        drawMedText(fb, 10, 221, "[A]Move Game [L/R]Pg [B]Back", COL_WHITE);
-    }
+    drawMedText(fb, 10, 221, "[Up/Down]Select [L/R]Page [B]Back", COL_WHITE);
 
     gfxFlushBuffers();
     gfxSwapBuffers();
@@ -985,14 +827,9 @@ int main(int argc, char* argv[]) {
 
     AppScreen screen = SCREEN_SLOTS;
     std::string statusMsg = "";
-    bool isSuccessMsg = false;
-
     std::string inspectSlot = "";
     std::vector<GameItem> slotGames;
     int gameCursor = 0;
-    bool selectingTarget = false;
-    std::vector<SlotItem> targetSlots;
-    int targetCursor = 0;
 
     renderMainUI(slots, slotCursor, currentSlot, statusMsg);
 
@@ -1000,9 +837,7 @@ int main(int argc, char* argv[]) {
         hidScanInput();
         u32 kDown = hidKeysDown();
 
-        if (kDown & KEY_START) {
-            break;
-        }
+        if (kDown & KEY_START) break;
 
         if (screen == SCREEN_SLOTS) {
             if (kDown & KEY_UP) {
@@ -1023,11 +858,8 @@ int main(int argc, char* argv[]) {
                 inspectSlot = slots[slotCursor].folderName;
                 slotGames = scanSlotGames(inspectSlot, currentSlot);
                 gameCursor = 0;
-                selectingTarget = false;
-                statusMsg.clear();
-                isSuccessMsg = false;
                 screen = SCREEN_GAMES;
-                renderGamesUI(inspectSlot, slotGames, gameCursor, selectingTarget, targetSlots, targetCursor, statusMsg, isSuccessMsg);
+                renderGamesUI(inspectSlot, slotGames, gameCursor);
             } else if (kDown & KEY_A) {
                 std::string target = slots[slotCursor].folderName;
                 if (switchSlot(currentSlot, target, statusMsg)) {
@@ -1049,77 +881,27 @@ int main(int argc, char* argv[]) {
                 }
             }
         } else if (screen == SCREEN_GAMES) {
-            if (!selectingTarget) {
-                if (kDown & KEY_B) {
-                    slots = getSlots(currentSlot);
-                    statusMsg.clear();
-                    screen = SCREEN_SLOTS;
-                    renderMainUI(slots, slotCursor, currentSlot, statusMsg);
-                } else if ((kDown & KEY_UP) && !slotGames.empty()) {
-                    gameCursor = (gameCursor - 1 + (int)slotGames.size()) % (int)slotGames.size();
-                    statusMsg.clear();
-                    renderGamesUI(inspectSlot, slotGames, gameCursor, selectingTarget, targetSlots, targetCursor, statusMsg, isSuccessMsg);
-                } else if ((kDown & KEY_DOWN) && !slotGames.empty()) {
-                    gameCursor = (gameCursor + 1) % (int)slotGames.size();
-                    statusMsg.clear();
-                    renderGamesUI(inspectSlot, slotGames, gameCursor, selectingTarget, targetSlots, targetCursor, statusMsg, isSuccessMsg);
-                } else if ((kDown & KEY_L) && !slotGames.empty()) {
-                    gameCursor = std::max(0, gameCursor - 6);
-                    statusMsg.clear();
-                    renderGamesUI(inspectSlot, slotGames, gameCursor, selectingTarget, targetSlots, targetCursor, statusMsg, isSuccessMsg);
-                } else if ((kDown & KEY_R) && !slotGames.empty()) {
-                    gameCursor = std::min((int)slotGames.size() - 1, gameCursor + 6);
-                    statusMsg.clear();
-                    renderGamesUI(inspectSlot, slotGames, gameCursor, selectingTarget, targetSlots, targetCursor, statusMsg, isSuccessMsg);
-                } else if ((kDown & KEY_A) && !slotGames.empty()) {
-                    targetSlots.clear();
-                    for (const auto& s : slots) {
-                        if (s.folderName != inspectSlot) {
-targetSlots.push_back(s);
-}
-}
-if (!targetSlots.empty()) {
-selectingTarget = true;
-targetCursor = 0;
-statusMsg.clear();
-renderGamesUI(inspectSlot, slotGames, gameCursor, selectingTarget, targetSlots, targetCursor, statusMsg, isSuccessMsg);
-}
-}
-} else {
-if (kDown & KEY_B) {
-selectingTarget = false;
-statusMsg.clear();
-renderGamesUI(inspectSlot, slotGames, gameCursor, selectingTarget, targetSlots, targetCursor, statusMsg, isSuccessMsg);
-} else if (kDown & KEY_UP) {
-targetCursor = (targetCursor - 1 + (int)targetSlots.size()) % (int)targetSlots.size();
-renderGamesUI(inspectSlot, slotGames, gameCursor, selectingTarget, targetSlots, targetCursor, statusMsg, isSuccessMsg);
-} else if (kDown & KEY_DOWN) {
-targetCursor = (targetCursor + 1) % (int)targetSlots.size();
-renderGamesUI(inspectSlot, slotGames, gameCursor, selectingTarget, targetSlots, targetCursor, statusMsg, isSuccessMsg);
-} else if (kDown & KEY_A) {
-std::string dstSlot = targetSlots[targetCursor].folderName;
-std::string err;
-if (moveGameBetweenSlots(inspectSlot, dstSlot, currentSlot, slotGames[gameCursor], err)) {
-statusMsg = "Moved to " + dstSlot + "!";
-isSuccessMsg = true;
-slotGames = scanSlotGames(inspectSlot, currentSlot);
-if (gameCursor >= (int)slotGames.size() && gameCursor > 0) {
-gameCursor = (int)slotGames.size() - 1;
-}
-} else {
-statusMsg = err;
-isSuccessMsg = false;
-}
-selectingTarget = false;
-renderGamesUI(inspectSlot, slotGames, gameCursor, selectingTarget, targetSlots, targetCursor, statusMsg, isSuccessMsg);
-}
+            if (kDown & KEY_B) {
+                statusMsg.clear();
+                screen = SCREEN_SLOTS;
+                renderMainUI(slots, slotCursor, currentSlot, statusMsg);
+            } else if ((kDown & KEY_UP) && !slotGames.empty()) {
+gameCursor = (gameCursor - 1 + (int)slotGames.size()) % (int)slotGames.size();
+renderGamesUI(inspectSlot, slotGames, gameCursor);
+} else if ((kDown & KEY_DOWN) && !slotGames.empty()) {
+gameCursor = (gameCursor + 1) % (int)slotGames.size();
+renderGamesUI(inspectSlot, slotGames, gameCursor);
+} else if ((kDown & KEY_L) && !slotGames.empty()) {
+gameCursor = std::max(0, gameCursor - 6);
+renderGamesUI(inspectSlot, slotGames, gameCursor);
+} else if ((kDown & KEY_R) && !slotGames.empty()) {
+gameCursor = std::min((int)slotGames.size() - 1, gameCursor + 6);
+renderGamesUI(inspectSlot, slotGames, gameCursor);
 }
 }
 gspWaitForVBlank();
 }
-if (R_SUCCEEDED(nsRes)) {
-nsExit();
-}
+if (R_SUCCEEDED(nsRes)) nsExit();
 gfxExit();
 return 0;
 }
