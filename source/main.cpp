@@ -89,6 +89,7 @@ inline void blendPixel(u8* fb, int px, int py, Color c, u8 alpha) {
         fb[idx + 2] = (u8)((c.r * a + fb[idx + 2] * inv) / 255);
     }
 }
+//2
 void drawSysGlyph(u8* fb, int dstX, int dstY, const fontGlyphPos_s& gpos, Color c, float scale) {
     const u8* sheet = (const u8*)fontGetGlyphSheetTex(NULL, gpos.sheetIndex);
     if (!sheet) return;
@@ -260,6 +261,7 @@ void drawSmallIcon(u8* fb, int dstX, int dstY, const u16* iconData, bool hasIcon
         }
     }
 }
+//3
 #pragma pack(push, 1)
 struct IconCacheRecord {
     char titleId[16];
@@ -453,7 +455,7 @@ bool loadGameSMDHInfo(u64 titleId, u16* outIcon, std::string& outName) {
 
     return true;
 }
-
+//4
 std::string getSlotRootPath(const std::string& slotName, const std::string& currentSlot) {
     return (slotName == currentSlot) ? std::string(N3DS_DIR) : (std::string(BANK_ROOT) + "/" + slotName);
 }
@@ -527,7 +529,7 @@ std::vector<GameItem> scanSlotGames(const std::string& slotName, const std::stri
     if (idSubpath.empty()) return games;
 
     std::string baseTitleDir = slotRoot + "/" + idSubpath + "/title";
-    auto appIds    = listHex8Subdirs(baseTitleDir + "/00040000");
+    auto appIds = listHex8Subdirs(baseTitleDir + "/00040000");
     if (appIds.empty()) return games;
     auto updateIds = listHex8Subdirs(baseTitleDir + "/0004000e");
     auto dlcIds    = listHex8Subdirs(baseTitleDir + "/0004008c");
@@ -561,43 +563,47 @@ std::vector<GameItem> scanSlotGames(const std::string& slotName, const std::stri
         bool hasCachedName = (cacheMap.count(fullIdStr) > 0);
         bool hasCachedIcon = (iconMap.count(fullIdStr) > 0);
 
-item.displayName = hasCachedName ? cacheMap[fullIdStr] : fullIdStr;
-if (hasCachedIcon) {
-memcpy(item.smallIcon, iconMap[fullIdStr].data(), 24 * 24 * sizeof(u16));
-item.hasIcon = true;
-}
-if (isActiveSlot && (!hasCachedName || !hasCachedIcon)) {
-u8* fb = gfxGetFramebuffer(GFX_TOP, GFX_LEFT, nullptr, nullptr);
-if (fb) {
-clearScreen(fb, COL_BG);
-char msg[64];
-snprintf(msg, sizeof(msg), "Caching %s (%d/%d)...", slotName.c_str(), idx, total);
-drawMedText(fb, 24, 100, msg, COL_YELLOW);
-gfxFlushBuffers();
-gfxSwapBuffers();
-}
-std::string smdhName;
-u16 tmpIcon[24 * 24];
-if (loadGameSMDHInfo(titleId, tmpIcon, smdhName)) {
-if (!hasCachedIcon) {
-memcpy(item.smallIcon, tmpIcon, 24 * 24 * sizeof(u16));
-item.hasIcon = true;
-appendIconCache(fullIdStr, tmpIcon);
-iconMap[fullIdStr] = std::vector(tmpIcon, tmpIcon + 24 * 24);
-}
-if (!hasCachedName && !smdhName.empty()) {
-item.displayName = smdhName;
-appendTitleCache(fullIdStr, smdhName);
-cacheMap[fullIdStr] = smdhName;
-}
-}
-}
-games.push_back(item);
-}
-std::sort(games.begin(), games.end(), [](const GameItem& a, const GameItem& b) {
-return a.displayName < b.displayName;
-});
-return games;
+        item.displayName = hasCachedName ? cacheMap[fullIdStr] : fullIdStr;
+        if (hasCachedIcon) {
+            memcpy(item.smallIcon, iconMap[fullIdStr].data(), 24 * 24 * sizeof(u16));
+            item.hasIcon = true;
+        }
+
+        if (isActiveSlot && (!hasCachedName || !hasCachedIcon)) {
+            u8* fb = gfxGetFramebuffer(GFX_TOP, GFX_LEFT, nullptr, nullptr);
+            if (fb) {
+                clearScreen(fb, COL_BG);
+                char msg[64];
+                snprintf(msg, sizeof(msg), "Caching %s (%d/%d)...", slotName.c_str(), idx, total);
+                drawMedText(fb, 24, 100, msg, COL_YELLOW);
+                gfxFlushBuffers();
+                gfxSwapBuffers();
+            }
+
+            std::string smdhName;
+            u16 tmpIcon[24 * 24];
+            if (loadGameSMDHInfo(titleId, tmpIcon, smdhName)) {
+                if (!hasCachedIcon) {
+                    memcpy(item.smallIcon, tmpIcon, 24 * 24 * sizeof(u16));
+                    item.hasIcon = true;
+                    appendIconCache(fullIdStr, tmpIcon);
+                    iconMap[fullIdStr] = std::vector<u16>(tmpIcon, tmpIcon + 24 * 24);
+                }
+                if (!hasCachedName && !smdhName.empty()) {
+                    item.displayName = smdhName;
+                    appendTitleCache(fullIdStr, smdhName);
+                    cacheMap[fullIdStr] = smdhName;
+                }
+            }
+        }
+
+        games.push_back(item);
+    }
+
+    std::sort(games.begin(), games.end(), [](const GameItem& a, const GameItem& b) {
+        return a.displayName < b.displayName;
+    });
+    return games;
 }
 
 std::string readCurrentSlot() {
@@ -708,7 +714,7 @@ bool switchSlot(const std::string& currentSlot, const std::string& targetSlot, s
     writeCurrentSlot(targetSlot);
     return true;
 }
-
+//5
 void renderMainUI(const std::vector<SlotItem>& slots, int cursor, const std::string& currentSlot, const std::string& statusMsg) {
     u8* fb = gfxGetFramebuffer(GFX_TOP, GFX_LEFT, nullptr, nullptr);
     clearScreen(fb, COL_BG);
@@ -886,22 +892,24 @@ int main(int argc, char* argv[]) {
                 screen = SCREEN_SLOTS;
                 renderMainUI(slots, slotCursor, currentSlot, statusMsg);
             } else if ((kDown & KEY_UP) && !slotGames.empty()) {
-gameCursor = (gameCursor - 1 + (int)slotGames.size()) % (int)slotGames.size();
-renderGamesUI(inspectSlot, slotGames, gameCursor);
-} else if ((kDown & KEY_DOWN) && !slotGames.empty()) {
-gameCursor = (gameCursor + 1) % (int)slotGames.size();
-renderGamesUI(inspectSlot, slotGames, gameCursor);
-} else if ((kDown & KEY_L) && !slotGames.empty()) {
-gameCursor = std::max(0, gameCursor - 6);
-renderGamesUI(inspectSlot, slotGames, gameCursor);
-} else if ((kDown & KEY_R) && !slotGames.empty()) {
-gameCursor = std::min((int)slotGames.size() - 1, gameCursor + 6);
-renderGamesUI(inspectSlot, slotGames, gameCursor);
-}
-}
-gspWaitForVBlank();
-}
-if (R_SUCCEEDED(nsRes)) nsExit();
-gfxExit();
-return 0;
+                gameCursor = (gameCursor - 1 + (int)slotGames.size()) % (int)slotGames.size();
+                renderGamesUI(inspectSlot, slotGames, gameCursor);
+            } else if ((kDown & KEY_DOWN) && !slotGames.empty()) {
+                gameCursor = (gameCursor + 1) % (int)slotGames.size();
+                renderGamesUI(inspectSlot, slotGames, gameCursor);
+            } else if ((kDown & KEY_L) && !slotGames.empty()) {
+                gameCursor = std::max(0, gameCursor - 6);
+                renderGamesUI(inspectSlot, slotGames, gameCursor);
+            } else if ((kDown & KEY_R) && !slotGames.empty()) {
+                gameCursor = std::min((int)slotGames.size() - 1, gameCursor + 6);
+                renderGamesUI(inspectSlot, slotGames, gameCursor);
+            }
+        }
+
+        gspWaitForVBlank();
+    }
+
+    if (R_SUCCEEDED(nsRes)) nsExit();
+    gfxExit();
+    return 0;
 }
