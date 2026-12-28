@@ -190,36 +190,34 @@ std::string resolveGameTitle(u64 titleId, const std::string& fallbackId) {
     u8* smdhBuf = (u8*)malloc(0x36C0);
     if (smdhBuf) {
         u32 bytesRead = 0;
-        Result res = AM_GetTitleInfo(MEDIATYPE_SD, 1, &titleId, nullptr);
-        if (R_SUCCEEDED(res)) {
-            u32 pathData[4] = { (u32)(titleId & 0xFFFFFFFF), (u32)(titleId >> 32), MEDIATYPE_SD, 0 };
-            FS_Path archPath = { PATH_BINARY, 16, pathData };
-            u32 filePathData[3] = { 0, 0, 2 };
-            FS_Path filePath = { PATH_BINARY, 12, filePathData };
-            Handle fileHandle;
-            if (R_SUCCEEDED(FSUSER_OpenFileDirectly(&fileHandle, ARCHIVE_SAVEDATA_AND_CONTENT, archPath, filePath, FS_OPEN_READ, 0))) {
-                if (R_SUCCEEDED(FSFILE_Read(fileHandle, &bytesRead, 0, smdhBuf, 0x36C0)) && bytesRead >= 0x2000) {
-                    FSFILE_Close(fileHandle);
-                    u16* utf16Title = (u16*)(smdhBuf + 0x08 + 1 * 0x200);
-                    std::string asciiName;
-                    for (int i = 0; i < 64 && utf16Title[i] != 0; ++i) {
-                        u16 ch = utf16Title[i];
-                        if (ch >= 32 && ch <= 126) {
-                            asciiName.push_back((char)ch);
-                        }
+        u32 pathData[4] = { (u32)(titleId & 0xFFFFFFFF), (u32)(titleId >> 32), MEDIATYPE_SD, 0 };
+        FS_Path archPath = { PATH_BINARY, 16, pathData };
+        u32 filePathData[3] = { 0, 0, 2 }; // icon
+        FS_Path filePath = { PATH_BINARY, 12, filePathData };
+        Handle fileHandle;
+        if (R_SUCCEEDED(FSUSER_OpenFileDirectly(&fileHandle, ARCHIVE_SAVEDATA_AND_CONTENT, archPath, filePath, FS_OPEN_READ, 0))) {
+            if (R_SUCCEEDED(FSFILE_Read(fileHandle, &bytesRead, 0, smdhBuf, 0x36C0)) && bytesRead >= 0x2000) {
+                FSFILE_Close(fileHandle);
+                u16* utf16Title = (u16*)(smdhBuf + 0x08 + 1 * 0x200);
+                std::string asciiName;
+                for (int i = 0; i < 64 && utf16Title[i] != 0; ++i) {
+                    u16 ch = utf16Title[i];
+                    if (ch >= 32 && ch <= 126) {
+                        asciiName.push_back((char)ch);
                     }
-                    free(smdhBuf);
-                    asciiName = trim(asciiName);
-                    if (!asciiName.empty()) return asciiName;
-                } else {
-                    FSFILE_Close(fileHandle);
                 }
+                free(smdhBuf);
+                asciiName = trim(asciiName);
+                if (!asciiName.empty()) return asciiName;
+            } else {
+                FSFILE_Close(fileHandle);
             }
         }
         free(smdhBuf);
     }
     return fallbackId;
 }
+
 
 std::vector<GameItem> scanSlotGames(const std::string& slotName, const std::string& currentSlot) {
     std::vector<GameItem> games;
@@ -590,7 +588,6 @@ int main(int argc, char* argv[]) {
     gfxSetDoubleBuffering(GFX_TOP, true);
 
     Result nsRes = nsInit();
-    amInit();
 
     std::string currentSlot = readCurrentSlot();
     std::vector<SlotItem> slots = getSlots(currentSlot);
@@ -731,7 +728,6 @@ int main(int argc, char* argv[]) {
         gspWaitForVBlank();
     }
 
-    amExit();
     if (R_SUCCEEDED(nsRes)) {
         nsExit();
     }
