@@ -691,6 +691,22 @@ bool moveGameBetweenSlots(const std::string& srcSlot, const std::string& dstSlot
             return false;
         }
     }
+    // 清理源槽位与目标槽位的 Home Menu 桌面图标缓存，强制系统下次进入时刷新桌面
+    const char* homeMenuExtIds[3] = { "00000082", "0000008f", "00000098" };
+    std::string extDirs[2] = {
+        srcRoot + "/" + idSubpath + "/extdata/00000000",
+        dstRoot + "/" + dstIdSubpath + "/extdata/00000000"
+    };
+    for (const auto& baseExt : extDirs) {
+        for (const char* extId : homeMenuExtIds) {
+            std::string cachePath = baseExt + "/" + extId;
+            if (dirExists(cachePath.c_str())) {
+                // 重命名或删除缓存目录中的 SaveData.dat 触发桌面重建
+                std::string saveDat = cachePath + "/00000000/00000001";
+                remove(saveDat.c_str());
+            }
+        }
+    }
 
     return true;
 }
