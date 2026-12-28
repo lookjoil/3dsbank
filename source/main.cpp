@@ -13,7 +13,6 @@ static const char* N3DS_DIR         = "sdmc:/Nintendo 3DS";
 static const char* BANK_ROOT        = "sdmc:/3DSBank";
 static const char* INI_PATH         = "sdmc:/3DSBank/3DSBank.ini";
 static const char* TITLE_CACHE_PATH = "sdmc:/3DSBank/titles.txt";
-static const char* ICON_CACHE_DIR   = "sdmc:/3DSBank/icons";
 
 extern const u8 default_font_bin[];
 
@@ -344,61 +343,6 @@ std::string decodeUtf16LeToUtf8(const u8* rawBytes, size_t maxChars) {
     return out.substr(first, last - first + 1);
 }
 
-std::unordered_map<std::string, std::string> loadTitleCacheMap() {
-    std::unordered_map<std::string, std::string> map;
-    const char* paths[2] = { TITLE_CACHE_PATH, "sdmc:/3ds/titles.txt" };
-    for (const char* p : paths) {
-        FILE* f = fopen(p, "r");
-        if (!f) continue;
-        char line[256];
-        while (fgets(line, sizeof(line), f)) {
-            std::string s(line);
-            size_t eq = s.find('=');
-            if (eq == std::string::npos) continue;
-            std::string k = toUpperStr(trim(s.substr(0, eq)));
-            std::string v = trim(s.substr(eq + 1));
-            if (k.size() == 16 && !v.empty() && !map.count(k)) {
-                map[k] = v;
-            }
-        }
-        fclose(f);
-    }
-    return map;
-}
-
-void appendTitleCache(const std::string& fullTitleId, const std::string& titleName) {
-    if (titleName.empty() || titleName == fullTitleId) return;
-    ensureDir(BANK_ROOT);
-    FILE* f = fopen(TITLE_CACHE_PATH, "a");
-    if (!f) return;
-    fprintf(f, "%s=%s\n", fullTitleId.c_str(), titleName.c_str());
-    fclose(f);
-}
-
-// 保存 24x24 RGB565 小图标到本地缓存 (固定 1152 字节)
-void saveCachedIcon(const std::string& fullTitleId, const u16* iconData) {
-    ensureDir(BANK_ROOT);
-    ensureDir(ICON_CACHE_DIR);
-    std::string path = std::string(ICON_CACHE_DIR) + "/" + fullTitleId + ".bin";
-    struct stat st;
-    if (stat(path.c_str(), &st) == 0 && st.st_size == 0x480) return;
-
-    FILE* f = fopen(path.c_str(), "wb");
-    if (!f) return;
-    fwrite(iconData, 1, 0x480, f);
-    fclose(f);
-}
-
-// 从本地缓存读取 24x24 小图标（供非活动槽位使用）
-bool loadCachedIcon(const std::string& fullTitleId, u16* outIcon) {
-    std::string path = std::string(ICON_CACHE_DIR) + "/" + fullTitleId + ".bin";
-    FILE* f = fopen(path.c_str(), "rb");
-    if (!f) return false;
-    size_t n = fread(outIcon, 1, 0x480, f);
-    fclose(f);
-    return (n == 0x480);
-}
-
 bool loadGameSMDHInfo(u64 titleId, u16* outIcon, std::string& outName) {
     u32 archParams[4] = {
         (u32)(titleId & 0xFFFFFFFF),
@@ -449,6 +393,7 @@ bool loadGameSMDHInfo(u64 titleId, u16* outIcon, std::string& outName) {
 
     return true;
 }
+
 
 ////////////////4
 std::string getSlotRootPath(const std::string& slotName, const std::string& currentSlot) {
@@ -525,7 +470,6 @@ std::vector<GameItem> scanSlotGames(const std::string& slotName, const std::stri
     DIR* dir = opendir(appDir.c_str());
     if (!dir) return games;
 
-    auto cacheMap = loadTitleCacheMap();
     bool isActiveSlot = (slotName == currentSlot);
 
     struct dirent* ent;
@@ -550,36 +494,20 @@ std::vector<GameItem> scanSlotGames(const std::string& slotName, const std::stri
         item.titleIdLow  = lowId;
         item.fullTitleId = fullIdStr;
         item.titleId     = titleId;
+        item.displayName = fullIdStr;
         item.hasUpdate   = dirExists((updateDir + "/" + lowId).c_str());
         item.hasDlc      = dirExists((dlcDir + "/" + lowId).c_str());
         item.smdhLoaded  = false;
         item.hasIcon     = false;
         memset(item.smallIcon, 0, sizeof(item.smallIcon));
 
-        if (cacheMap.count(fullIdStr)) {
-            item.displayName = cacheMap[fullIdStr];
-        } else {
-            item.displayName = fullIdStr;
-        }
-
         if (isActiveSlot) {
             std::string smdhName;
             item.hasIcon = loadGameSMDHInfo(titleId, item.smallIcon, smdhName);
             item.smdhLoaded = true;
-            if (item.hasIcon) {
-                saveCachedIcon(fullIdStr, item.smallIcon);
-            }
             if (!smdhName.empty()) {
                 item.displayName = smdhName;
-                if (!cacheMap.count(fullIdStr)) {
-                    appendTitleCache(fullIdStr, smdhName);
-                    cacheMap[fullIdStr] = smdhName;
-                }
             }
-        } else {
-            // 非活动槽位：直接从本地缓存加载图标与中文/日文/英文名称
-            item.hasIcon = loadCachedIcon(fullIdStr, item.smallIcon);
-            item.smdhLoaded = true;
         }
 
         games.push_back(item);
@@ -591,6 +519,7 @@ std::vector<GameItem> scanSlotGames(const std::string& slotName, const std::stri
     });
     return games;
 }
+
 
 
 bool moveGameBetweenSlots(const std::string& srcSlot, const std::string& dstSlot,
