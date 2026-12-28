@@ -464,14 +464,15 @@ bool loadGameSMDHInfo(u64 titleId, u16* outIcon, std::string& outName) {
     return true;
 }
 
-// 调用 3DS 原生系统软键盘输入搜索关键字
+// 调用 3DS 原生系统软键盘输入搜索关键字（留空直接点 Search 可列出全卡所有槽位游戏总表）
 bool promptSearchKeyword(std::string& outKeyword) {
     SwkbdState swkbd;
     char inputBuf[64] = {0};
 
     swkbdInit(&swkbd, SWKBD_TYPE_NORMAL, 2, 60);
-    swkbdSetHintText(&swkbd, "Enter game name or Title ID...");
+    swkbdSetHintText(&swkbd, "Keyword (or leave empty for ALL games)");
     swkbdSetInitialText(&swkbd, outKeyword.c_str());
+    swkbdSetFeatures(&swkbd, SWKBD_ALLOW_HOME | SWKBD_ALLOW_RESET | SWKBD_ALLOW_POWER);
     swkbdSetButton(&swkbd, SWKBD_BUTTON_LEFT, "Cancel", false);
     swkbdSetButton(&swkbd, SWKBD_BUTTON_RIGHT, "Search", true);
 
@@ -482,6 +483,7 @@ bool promptSearchKeyword(std::string& outKeyword) {
     }
     return false;
 }
+
 //4
 std::string getSlotRootPath(const std::string& slotName, const std::string& currentSlot) {
     return (slotName == currentSlot) ? std::string(N3DS_DIR) : (std::string(BANK_ROOT) + "/" + slotName);
