@@ -13,6 +13,7 @@ static const char* N3DS_DIR         = "sdmc:/Nintendo 3DS";
 static const char* BANK_ROOT        = "sdmc:/3DSBank";
 static const char* INI_PATH         = "sdmc:/3DSBank/3DSBank.ini";
 static const char* TITLE_CACHE_PATH = "sdmc:/3DSBank/titles.txt";
+static const char* ICON_CACHE_DIR   = "sdmc:/3DSBank/icons";
 
 extern const u8 default_font_bin[];
 
@@ -374,6 +375,30 @@ void appendTitleCache(const std::string& fullTitleId, const std::string& titleNa
     fclose(f);
 }
 
+// 保存 24x24 RGB565 小图标到本地缓存 (固定 1152 字节)
+void saveCachedIcon(const std::string& fullTitleId, const u16* iconData) {
+    ensureDir(BANK_ROOT);
+    ensureDir(ICON_CACHE_DIR);
+    std::string path = std::string(ICON_CACHE_DIR) + "/" + fullTitleId + ".bin";
+    struct stat st;
+    if (stat(path.c_str(), &st) == 0 && st.st_size == 0x480) return;
+
+    FILE* f = fopen(path.c_str(), "wb");
+    if (!f) return;
+    fwrite(iconData, 1, 0x480, f);
+    fclose(f);
+}
+
+// 从本地缓存读取 24x24 小图标（供非活动槽位使用）
+bool loadCachedIcon(const std::string& fullTitleId, u16* outIcon) {
+    std::string path = std::string(ICON_CACHE_DIR) + "/" + fullTitleId + ".bin";
+    FILE* f = fopen(path.c_str(), "rb");
+    if (!f) return false;
+    size_t n = fread(outIcon, 1, 0x480, f);
+    fclose(f);
+    return (n == 0x480);
+}
+
 bool loadGameSMDHInfo(u64 titleId, u16* outIcon, std::string& outName) {
     u32 archParams[4] = {
         (u32)(titleId & 0xFFFFFFFF),
@@ -424,6 +449,7 @@ bool loadGameSMDHInfo(u64 titleId, u16* outIcon, std::string& outName) {
 
     return true;
 }
+
 ////////////////4
 std::string getSlotRootPath(const std::string& slotName, const std::string& currentSlot) {
     if (slotName == currentSlot) {
@@ -540,6 +566,9 @@ std::vector<GameItem> scanSlotGames(const std::string& slotName, const std::stri
             std::string smdhName;
             item.hasIcon = loadGameSMDHInfo(titleId, item.smallIcon, smdhName);
             item.smdhLoaded = true;
+            if (item.hasIcon) {
+                saveCachedIcon(fullIdStr, item.smallIcon);
+            }
             if (!smdhName.empty()) {
                 item.displayName = smdhName;
                 if (!cacheMap.count(fullIdStr)) {
@@ -547,6 +576,10 @@ std::vector<GameItem> scanSlotGames(const std::string& slotName, const std::stri
                     cacheMap[fullIdStr] = smdhName;
                 }
             }
+        } else {
+            // 非活动槽位：直接从本地缓存加载图标与中文/日文/英文名称
+            item.hasIcon = loadCachedIcon(fullIdStr, item.smallIcon);
+            item.smdhLoaded = true;
         }
 
         games.push_back(item);
@@ -558,6 +591,7 @@ std::vector<GameItem> scanSlotGames(const std::string& slotName, const std::stri
     });
     return games;
 }
+
 
 bool moveGameBetweenSlots(const std::string& srcSlot, const std::string& dstSlot,
                           const std::string& currentSlot, const GameItem& game, std::string& errMsg) {
