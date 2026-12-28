@@ -133,11 +133,12 @@ std::string getSlotRootPath(const std::string& slotName, const std::string& curr
     return std::string(BANK_ROOT) + "/" + slotName;
 }
 
+// 查找包含游戏的 <ID0>/<ID1> 相对路径；若均无游戏则返回第一个有效的 <ID0>/<ID1>
 std::string findId0Id1Subpath(const std::string& slotRoot) {
     DIR* d0 = opendir(slotRoot.c_str());
     if (!d0) return "";
     struct dirent* ent0;
-    std::string foundSubpath = "";
+    std::string fallbackSubpath = "";
 
     while ((ent0 = readdir(d0)) != nullptr) {
         std::string id0 = ent0->d_name;
@@ -152,16 +153,37 @@ std::string findId0Id1Subpath(const std::string& slotRoot) {
             std::string id1 = ent1->d_name;
             if (!isHex32Name(id1)) continue;
             std::string id1Path = id0Path + "/" + id1;
-            if (dirExists(id1Path.c_str())) {
-                foundSubpath = id0 + "/" + id1;
-                break;
+            if (!dirExists(id1Path.c_str())) continue;
+
+            std::string candidate = id0 + "/" + id1;
+            if (fallbackSubpath.empty()) {
+                fallbackSubpath = candidate;
+            }
+
+            // 检查该 <ID0>/<ID1> 下是否存在非空的 title/00040000 目录
+            std::string appDir = id1Path + "/title/00040000";
+            DIR* dApp = opendir(appDir.c_str());
+            if (dApp) {
+                bool hasAnyGame = false;
+                struct dirent* entApp;
+                while ((entApp = readdir(dApp)) != nullptr) {
+                    if (strlen(entApp->d_name) == 8) {
+                        hasAnyGame = true;
+                        break;
+                    }
+                }
+                closedir(dApp);
+                if (hasAnyGame) {
+                    closedir(d1);
+                    closedir(d0);
+                    return candidate;
+                }
             }
         }
         closedir(d1);
-        if (!foundSubpath.empty()) break;
     }
     closedir(d0);
-    return foundSubpath;
+    return fallbackSubpath;
 }
 
 std::string resolveGameTitle(u64 titleId, const std::string& fallbackId) {
@@ -172,7 +194,7 @@ std::string resolveGameTitle(u64 titleId, const std::string& fallbackId) {
         if (R_SUCCEEDED(res)) {
             u32 pathData[4] = { (u32)(titleId & 0xFFFFFFFF), (u32)(titleId >> 32), MEDIATYPE_SD, 0 };
             FS_Path archPath = { PATH_BINARY, 16, pathData };
-            u32 filePathData[3] = { 0, 0, 2 }; // icon
+            u32 filePathData[3] = { 0, 0, 2 };
             FS_Path filePath = { PATH_BINARY, 12, filePathData };
             Handle fileHandle;
             if (R_SUCCEEDED(FSUSER_OpenFileDirectly(&fileHandle, ARCHIVE_SAVEDATA_AND_CONTENT, archPath, filePath, FS_OPEN_READ, 0))) {
@@ -310,6 +332,7 @@ bool moveGameBetweenSlots(const std::string& srcSlot, const std::string& dstSlot
 
     return true;
 }
+
 std::string readCurrentSlot() {
     FILE* f = fopen(INI_PATH, "r");
     if (!f) return "Slot0";
