@@ -94,7 +94,7 @@ void drawBigText(u8* fb, int x, int y, const std::string& text, Color c) {
         curX += CHAR_W;
     }
 }
-// =========================================================================
+// =========================================================================2
 bool dirExists(const char* path) {
     struct stat st;
     return (stat(path, &st) == 0 && S_ISDIR(st.st_mode));
@@ -160,7 +160,6 @@ std::string findId0Id1Subpath(const std::string& slotRoot) {
                 fallbackSubpath = candidate;
             }
 
-            // 检查该 <ID0>/<ID1> 下是否存在非空的 title/00040000 目录
             std::string appDir = id1Path + "/title/00040000";
             DIR* dApp = opendir(appDir.c_str());
             if (dApp) {
@@ -186,38 +185,87 @@ std::string findId0Id1Subpath(const std::string& slotRoot) {
     return fallbackSubpath;
 }
 
-std::string resolveGameTitle(u64 titleId, const std::string& fallbackId) {
+// 名称字典文件路径：用于跨槽位缓存游戏名称
+static const char* TITLE_CACHE_PATH = "sdmc:/3DSBank/titles.txt";
+
+std::string lookupCachedTitle(const std::string& fullTitleId) {
+    FILE* f = fopen(TITLE_CACHE_PATH, "r");
+    if (!f) return "";
+    char line[256];
+    std::string result = "";
+    while (fgets(line, sizeof(line), f)) {
+        std::string str(line);
+        size_t eq = str.find('=');
+        if (eq == std::string::npos) continue;
+        std::string id = toUpperStr(trim(str.substr(0, eq)));
+        if (id == fullTitleId) {
+            result = trim(str.substr(eq + 1));
+            break;
+        }
+    }
+    fclose(f);
+    return result;
+}
+
+void saveCachedTitle(const std::string& fullTitleId, const std::string& titleName) {
+    if (titleName.empty() || titleName == fullTitleId) return;
+    if (!lookupCachedTitle(fullTitleId).empty()) return; // 已存在则不重复写入
+    ensureDir(BANK_ROOT);
+    FILE* f = fopen(TITLE_CACHE_PATH, "a");
+    if (!f) return;
+    fprintf(f, "%s=%s\n", fullTitleId.c_str(), titleName.c_str());
+    fclose(f);
+}
+
+// 提取 SMDH 中的可读英文/ASCII标题（优先读英文槽位1，若为空则依次尝试日文0/其他语言槽位）
+std::string parseSmdhTitle(const u8* smdhBuf) {
+    int langOrder[6] = { 1, 0, 2, 3, 4, 5 };
+    for (int idx : langOrder) {
+        const u16* utf16Title = (const u16*)(smdhBuf + 0x08 + idx * 0x200);
+        std::string asciiName;
+        for (int i = 0; i < 64 && utf16Title[i] != 0; ++i) {
+            u16 ch = utf16Title[i];
+            if (ch >= 32 && ch <= 126) {
+                asciiName.push_back((char)ch);
+            }
+        }
+        asciiName = trim(asciiName);
+        if (!asciiName.empty()) {
+            return asciiName;
+        }
+    }
+    return "";
+}
+
+// 读取当前激活槽位的游戏标题，并自动写入本地缓存供其他槽位使用
+std::string resolveActiveGameTitle(u64 titleId, const std::string& fullIdStr) {
     u8* smdhBuf = (u8*)malloc(0x36C0);
     if (smdhBuf) {
         u32 bytesRead = 0;
         u32 pathData[4] = { (u32)(titleId & 0xFFFFFFFF), (u32)(titleId >> 32), MEDIATYPE_SD, 0 };
         FS_Path archPath = { PATH_BINARY, 16, pathData };
-        u32 filePathData[3] = { 0, 0, 2 }; // icon
+        u32 filePathData[3] = { 0, 0, 2 }; // icon.bin (SMDH)
         FS_Path filePath = { PATH_BINARY, 12, filePathData };
         Handle fileHandle;
         if (R_SUCCEEDED(FSUSER_OpenFileDirectly(&fileHandle, ARCHIVE_SAVEDATA_AND_CONTENT, archPath, filePath, FS_OPEN_READ, 0))) {
             if (R_SUCCEEDED(FSFILE_Read(fileHandle, &bytesRead, 0, smdhBuf, 0x36C0)) && bytesRead >= 0x2000) {
                 FSFILE_Close(fileHandle);
-                u16* utf16Title = (u16*)(smdhBuf + 0x08 + 1 * 0x200);
-                std::string asciiName;
-                for (int i = 0; i < 64 && utf16Title[i] != 0; ++i) {
-                    u16 ch = utf16Title[i];
-                    if (ch >= 32 && ch <= 126) {
-                        asciiName.push_back((char)ch);
-                    }
-                }
+                std::string parsed = parseSmdhTitle(smdhBuf);
                 free(smdhBuf);
-                asciiName = trim(asciiName);
-                if (!asciiName.empty()) return asciiName;
+                if (!parsed.empty()) {
+                    saveCachedTitle(fullIdStr, parsed);
+                    return parsed;
+                }
             } else {
                 FSFILE_Close(fileHandle);
             }
         }
         free(smdhBuf);
     }
-    return fallbackId;
-}
 
+    std::string cached = lookupCachedTitle(fullIdStr);
+    return cached.empty() ? fullIdStr : cached;
+}
 
 std::vector<GameItem> scanSlotGames(const std::string& slotName, const std::string& currentSlot) {
     std::vector<GameItem> games;
@@ -260,9 +308,10 @@ std::vector<GameItem> scanSlotGames(const std::string& slotName, const std::stri
         item.hasDlc      = dirExists((dlcDir + "/" + lowId).c_str());
 
         if (slotName == currentSlot) {
-            item.displayName = resolveGameTitle(titleId, fullIdStr);
+            item.displayName = resolveActiveGameTitle(titleId, fullIdStr);
         } else {
-            item.displayName = fullIdStr;
+            std::string cached = lookupCachedTitle(fullIdStr);
+            item.displayName = cached.empty() ? fullIdStr : cached;
         }
         games.push_back(item);
     }
@@ -331,6 +380,7 @@ bool moveGameBetweenSlots(const std::string& srcSlot, const std::string& dstSlot
     return true;
 }
 
+///////////////////////////////////////////////////////////////////3
 std::string readCurrentSlot() {
     FILE* f = fopen(INI_PATH, "r");
     if (!f) return "Slot0";
@@ -578,6 +628,7 @@ void renderGamesUI(const std::string& inspectSlot,
     gfxFlushBuffers();
     gfxSwapBuffers();
 }
+/////////////////////////////////////////////////////////////////////////////4
 enum AppScreen {
     SCREEN_SLOTS,
     SCREEN_GAMES
