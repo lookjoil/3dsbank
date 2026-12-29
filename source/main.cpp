@@ -780,7 +780,7 @@ void renderMainUI(const std::vector<SlotItem>& slots, int cursor, const std::str
     u8* fb = gfxGetFramebuffer(GFX_TOP, GFX_LEFT, nullptr, nullptr);
     clearScreen(fb, COL_BG);
 
-    drawMedText(fb, 10, 4, "Fast3DSBank  [" + currentSlot + "]", COL_CYAN);
+    drawMedText(fb, 10, 5, "Fast3DSBank  [" + currentSlot + "]", COL_CYAN);
     drawRect(fb, 8, 23, 384, 1, COL_GRAY);
 
     int maxVisible = 6;
