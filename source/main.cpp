@@ -1592,7 +1592,7 @@ void renderGamesUI(const std::string& headerTitle,
         int subMaxX = extra.empty() ? 388 : 342;
         drawMedText(fb, 10, 201, "ID:" + games[gameCursor].fullTitleId, COL_YELLOW, subMaxX);
         if (!extra.empty()) {
-            drawMedText(fb, 326, 201, extra, COL_GREEN, 390);
+            drawMedText(fb, 326, 201, extra, COL_YELLOW, 390);
         }
         drawMedText(fb, 10, 221, "[X]All [Y]Title & Ticket [A]Title [B]Cancel", COL_RED, 390);
     }
@@ -1616,7 +1616,7 @@ void renderGamesUI(const std::string& headerTitle,
             int subMaxX = extra.empty() ? 388 : 342;
             drawMedText(fb, 10, 201, subInfo, COL_GRAY, subMaxX);
             if (!extra.empty()) {
-                drawMedText(fb, 326, 201, extra, COL_GREEN, 390);
+                drawMedText(fb, 326, 201, extra, COL_YELLOW, 390);
             }
         }
 
@@ -1901,7 +1901,7 @@ int main(int argc, char* argv[]) {
             }
             else if ((kDown & KEY_UP) && !slotGames.empty()) {
                 gameCursor = (gameCursor - 1 + (int)slotGames.size()) % (int)slotGames.size();
-                gameStatusMsg.clear();
+                gameStatusMsg = "Searching all slots, please wait...";
                 renderGamesUI(title, slotGames, gameCursor, true, false, currentSlot, SORT_NAME, false, gameStatusMsg);
             }
             else if ((kDown & KEY_DOWN) && !slotGames.empty()) {
