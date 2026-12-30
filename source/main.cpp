@@ -1317,20 +1317,11 @@ void renderGamesUI(const std::string& headerTitle,
                 drawMedText(fb, 54, rowY + 6, games[i].displayName, isSelected ? COL_YELLOW : COL_WHITE, 304);
                 drawMedText(fb, 308, rowY + 6, slotTag, COL_GREEN, 390);
             } else {
-                std::string extra;
-                if (games[i].hasUpdate) extra += "+U";
-                if (games[i].hasDlc)    extra += "+D";
-
                 const std::string& mainLabel = (isActiveSlot && sortMode == SORT_TID)
                     ? games[i].fullTitleId
                     : games[i].displayName;
 
-                int nameMaxX = extra.empty() ? 388 : 342;
-                drawMedText(fb, 54, rowY + 6, mainLabel, isSelected ? COL_YELLOW : COL_WHITE, nameMaxX);
-
-                if (!extra.empty()) {
-                    drawMedText(fb, 346, rowY + 6, extra, COL_GREEN, 390);
-                }
+                drawMedText(fb, 54, rowY + 6, mainLabel, isSelected ? COL_YELLOW : COL_WHITE, 388);
             }
             rowY += 27;
         }
@@ -1339,10 +1330,22 @@ void renderGamesUI(const std::string& headerTitle,
     drawRect(fb, 8, 195, 384, 1, COL_GRAY);
 
     if (confirmDelete && !games.empty()) {
-        drawMedText(fb, 10, 201, "ID:" + games[gameCursor].fullTitleId, COL_YELLOW);
+        std::string extra;
+        if (games[gameCursor].hasUpdate) extra += "+U";
+        if (games[gameCursor].hasDlc)    extra += "+D";
+
+        int subMaxX = extra.empty() ? 388 : 342;
+        drawMedText(fb, 10, 201, "ID:" + games[gameCursor].fullTitleId, COL_YELLOW, subMaxX);
+        if (!extra.empty()) {
+            drawMedText(fb, 346, 201, extra, COL_GREEN, 390);
+        }
         drawMedText(fb, 10, 221, "[X]All [Y]Title & Ticket [A]Title [B]Cancel", COL_RED, 390);
     } else {
         if (!games.empty()) {
+            std::string extra;
+            if (games[gameCursor].hasUpdate) extra += "+U";
+            if (games[gameCursor].hasDlc)    extra += "+D";
+
             std::string subInfo;
             if (isActiveSlot && !isSearchMode && sortMode == SORT_TID) {
                 subInfo = "Name:" + games[gameCursor].displayName;
@@ -1352,7 +1355,12 @@ void renderGamesUI(const std::string& headerTitle,
                     subInfo += "  Slot:" + games[gameCursor].slotName;
                 }
             }
-            drawMedText(fb, 10, 201, subInfo, COL_GRAY, 388);
+
+            int subMaxX = extra.empty() ? 388 : 342;
+            drawMedText(fb, 10, 201, subInfo, COL_GRAY, subMaxX);
+            if (!extra.empty()) {
+                drawMedText(fb, 346, 201, extra, COL_GREEN, 390);
+            }
         }
 
         if (!statusMsg.empty()) {
@@ -1369,6 +1377,7 @@ void renderGamesUI(const std::string& headerTitle,
     gfxFlushBuffers();
     gfxSwapBuffers();
 }
+
 
 //8
 enum AppScreen {
