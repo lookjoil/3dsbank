@@ -1569,7 +1569,7 @@ void renderGamesUI(const std::string& headerTitle,
             if (isSearchMode) {
                 std::string slotTag = "[" + games[i].slotName + "]";
                 drawMedText(fb, 54, rowY + 6, games[i].displayName, isSelected ? COL_YELLOW : COL_WHITE, 304);
-                drawMedText(fb, 308, rowY + 6, slotTag, games[i].slotName == currentSlot ? COL_GREEN : COL_GRAY, 390);
+                drawMedText(fb, 308, rowY + 6, slotTag, games[i].slotName == currentSlot ? COL_GREEN : COL_CYAN, 390);
             }
             else {
                 const std::string& mainLabel = (isActiveSlot && sortMode == SORT_TID)
