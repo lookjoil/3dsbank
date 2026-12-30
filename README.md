@@ -10,7 +10,7 @@ A fast, native 3DS mode Nintendo 3DS folder switcher & multi-slot game manager (
 ### ✨ Features
 
 - **Instant Startup & Switching (< 0.2s)**: Runs natively in 3DS ARM11 mode via `libctru` / `FSUSER`, completely eliminating the long FAT table scan delay caused by DSi-mode `libfat` whenever files are added or removed on large SD cards (64GB / 128GB+).
-- **100% Compatible with Original 3DSBank**: Directly reads and writes `sdmc:/3DSBank/3DSBank.ini` (`FOLDER_SLOT = X`) and manages `sdmc:/3DSBank/Slot1` ~ `Slot5` (plus any custom-named slot folders).
+- **100% Compatible with Original 3DSBank**: Directly reads and writes `sdmc:/3DSBank/3DSBank.ini` (`FOLDER_SLOT = X`) and manages `sdmc:/3DSBank/Slot1`, `Slot2`, ... (plus any custom-named slot folders). Starts cleanly with a single active `Slot1` on first launch and lets you add new slots one by one (`[Y]`) as needed.
 - **Per-Slot Game Viewer & Active Slot Manager (`[X]`)**:
   - Inspect installed titles inside any slot with 24x24 game icons, native Simplified/Traditional Chinese, Japanese, and English titles (rendered via the 3DS shared system font), full-width title display, and Title IDs + `+U` (Update) / `+D` (DLC) badges shown cleanly on the right side of the bottom info bar (including in delete confirmation).
   - **4 Sorting Modes (`[L]`)**: In the active slot, cycle between **Recent** (by last played time from system activity log), **Name** (alphabetical), **ID** (displays 16-digit Title IDs in the list), and **Install** (by installation order, newest first).
@@ -24,16 +24,16 @@ A fast, native 3DS mode Nintendo 3DS folder switcher & multi-slot game manager (
 
 1. Download the latest `Fast3DSBank.cia` (and optionally `Fast3DSBank.3dsx`) from the Releases or Actions artifacts.
 2. Copy `Fast3DSBank.cia` to your 3DS SD card and install it using FBI.
-   - **Tip**: Since `UseOnSD` is enabled, if you want the Fast3DSBank icon to appear on the HOME Menu of every slot (`Slot1` – `Slot5`), simply install `Fast3DSBank.cia` once inside each slot, or place `Fast3DSBank.3dsx` in `sdmc:/3ds/` to launch via the Homebrew Launcher.
+   - **Tip**: Since `UseOnSD` is enabled, if you want the Fast3DSBank icon to appear on the HOME Menu of every slot you create (`Slot1`, `Slot2`, ...), simply install `Fast3DSBank.cia` once inside each slot, or place `Fast3DSBank.3dsx` in `sdmc:/3ds/` to launch via the Homebrew Launcher.
 
 ### 🎮 Controls & Usage
 
 #### Main Slot Screen
-- **D-Pad (Up / Down)**: Select target slot (`Slot1`, `Slot2`, `Slot3`, `Slot4`, `Slot5`, etc.).
+- **D-Pad (Up / Down)**: Select target slot (`Slot1` is shown initially on first launch, along with any existing folders in `sdmc:/3DSBank/`).
+- **Y**: Add one new empty slot at a time (`Slot2`, `Slot3`, ...).
 - **A**: Swap `sdmc:/Nintendo 3DS` with the selected slot folder and automatically reboot into the new HOME Menu setup.
 - **X**: View all installed games inside the highlighted slot.
 - **SELECT**: Open the 3DS software keyboard to search games across all slots (or leave empty and press `Search` to display the master list of all games on the SD card).
-- **Y**: Append a new empty slot (`Slot6`, `Slot7`, ...).
 - **START**: Exit back to the HOME Menu without making changes.
 
 #### Active Slot Game List (`[ACTIVE]`)
@@ -65,7 +65,7 @@ A fast, native 3DS mode Nintendo 3DS folder switcher & multi-slot game manager (
 ### ✨ 项目特点
 
 - **秒开秒切（0.2 秒内完成）**: 基于 3DS 原生 ARM11 模式（`libctru`）编写，彻底告别原版 3DSBank 因运行在 DSi 模式下、每次 SD 卡增减文件后 `libfat` 全盘重建缓存导致的漫长等待。
-- **与原版 3DSBank 100% 双向兼容**: 完全沿用 `sdmc:/3DSBank/` 目录结构及 `3DSBank.ini`（`FOLDER_SLOT = X`）配置格式，默认支持 `Slot1` ～ `Slot5` 共 5 个标准槽位，并自动识别目录下所有自定义命名的文件夹。
+- **与原版 3DSBank 100% 双向兼容**: 完全沿用 `sdmc:/3DSBank/` 目录结构及 `3DSBank.ini`（`FOLDER_SLOT = X`）配置格式，首次运行默认仅显示当前激活的 `Slot1`（对应原有的 `Nintendo 3DS`），用户可根据实际游戏数量按需按 `Y` 键逐个添加新槽位（`Slot2`、`Slot3`...），并自动识别目录下所有自定义命名的文件夹。
 - **单槽位游戏浏览与激活槽位全功能管理（`[X]` 键）**:
   - 接入 3DS 原生系统共享字库与 24×24 游戏小图标直绘引擎，主列表完整展示任意槽位下已安装游戏的简中/繁中/日文/英文官方名称（长标题不被挤压截断），并在底部分割线下方 `ID:` 信息栏右侧（含删除确认界面）醒目显示 16 位 Title ID 与 `+U`（升级补丁）/ `+D`（DLC）状态标识。
   - **4 种排序切换（`[L]` 键）**: 在当前激活槽位中，支持在 **Recent**（读取系统游玩记录按最后游玩时间排序）、**Name**（按游戏名称字母排序）、**ID**（按 Title ID 排序并直接显示 Title ID）与 **Install**（按安装时间倒序排列，最新安装的排在最前面）之间循环切换。
@@ -79,19 +79,19 @@ A fast, native 3DS mode Nintendo 3DS folder switcher & multi-slot game manager (
 
 1. 从本项目的 Releases（或 GitHub Actions 构建产物）下载最新的 `Fast3DSBank.cia`（建议同时下载 `Fast3DSBank.3dsx` 备用）。
 2. 将 `Fast3DSBank.cia` 拷入 3DS SD 卡，使用 FBI 安装即可。
-   - **跨槽位保留图标技巧**: 由于 CIA 安装在当前的 `Nintendo 3DS` 文件夹内，建议在切换到其他槽位（`Slot2` ～ `Slot5`）后，也各用 FBI 安装一次该 CIA（体积仅几百 KB）；同时可将 `Fast3DSBank.3dsx` 放入 `sdmc:/3ds/` 目录作为 Homebrew Launcher 的永久备用入口。
+   - **跨槽位保留图标技巧**: 由于 CIA 安装在当前的 `Nintendo 3DS` 文件夹内，建议在切换到新建的其他槽位（如 `Slot2`、`Slot3`）后，也各用 FBI 安装一次该 CIA（体积仅几百 KB）；同时可将 `Fast3DSBank.3dsx` 放入 `sdmc:/3ds/` 目录作为 Homebrew Launcher 的永久备用入口。
 
 ### 🎮 按键说明与使用教程
 
 #### 主界面（槽位列表）
-- **十字键 上 / 下**: 移动黄色光标选择目标槽位：
+- **十字键 上 / 下**: 移动黄色光标选择目标槽位（首次安装启动仅显示 `Slot1`，以及 `sdmc:/3DSBank/` 下已有的槽位文件夹）：
   - `[ACTIVE]`（绿色）：当前正在使用的槽位（对应 `sdmc:/Nintendo 3DS`）。
   - `[READY]`（青色）：已存在于 `sdmc:/3DSBank/` 中的备用槽位。
-  - `[NEW]`（灰色）：尚未创建的空白槽位，切换过去会自动初始化全新的桌面环境。
+  - `[NEW]`（灰色）：刚按 `Y` 键添加的空白槽位，切换过去会自动初始化全新的桌面环境。
+- **Y 键**: 按需每次新建 1 个顺延编号的空白槽位（如 `Slot2`、`Slot3`...）。
 - **A 键**: 立即将当前 `Nintendo 3DS` 备份回原槽位，并将目标槽位切换为新的 `Nintendo 3DS`，随后自动重启 3DS 生效。
 - **X 键**: 查看当前光标选中槽位内已安装的所有游戏列表（首次在激活槽位打开时会自动构建图标与名称缓存）。
 - **SELECT 键**: 调出系统软键盘进行全局跨槽位搜索；若不输入任何字符直接点击 `Search`，则列出全卡所有槽位的汇总游戏总表。
-- **Y 键**: 在列表末尾新建顺延编号的空白槽位（如 `Slot6`、`Slot7`...）。
 - **START 键**: 不做任何修改直接退出返回桌面。
 
 #### 当前激活槽位游戏列表（`[ACTIVE]`）
