@@ -1337,7 +1337,7 @@ void renderGamesUI(const std::string& headerTitle,
         int subMaxX = extra.empty() ? 388 : 342;
         drawMedText(fb, 10, 201, "ID:" + games[gameCursor].fullTitleId, COL_YELLOW, subMaxX);
         if (!extra.empty()) {
-            drawMedText(fb, 346, 201, extra, COL_GREEN, 390);
+            drawMedText(fb, 326, 201, extra, COL_GREEN, 390);
         }
         drawMedText(fb, 10, 221, "[X]All [Y]Title & Ticket [A]Title [B]Cancel", COL_RED, 390);
     } else {
@@ -1359,7 +1359,7 @@ void renderGamesUI(const std::string& headerTitle,
             int subMaxX = extra.empty() ? 388 : 342;
             drawMedText(fb, 10, 201, subInfo, COL_GRAY, subMaxX);
             if (!extra.empty()) {
-                drawMedText(fb, 346, 201, extra, COL_GREEN, 390);
+                drawMedText(fb, 326, 201, extra, COL_GREEN, 390);
             }
         }
 
