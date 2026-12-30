@@ -1569,7 +1569,7 @@ void renderGamesUI(const std::string& headerTitle,
             if (isSearchMode) {
                 std::string slotTag = "[" + games[i].slotName + "]";
                 drawMedText(fb, 54, rowY + 6, games[i].displayName, isSelected ? COL_YELLOW : COL_WHITE, 304);
-                drawMedText(fb, 308, rowY + 6, slotTag, COL_GREEN, 390);
+                drawMedText(fb, 308, rowY + 6, slotTag, games[i].slotName == currentSlot ? COL_GREEN : COL_GRAY, 390);
             }
             else {
                 const std::string& mainLabel = (isActiveSlot && sortMode == SORT_TID)
@@ -1609,7 +1609,7 @@ void renderGamesUI(const std::string& headerTitle,
             else {
                 subInfo = "ID:" + games[gameCursor].fullTitleId;
                 if (isSearchMode) {
-                    subInfo += "  Slot:" + games[gameCursor].slotName;
+                    //subInfo += "  Slot:" + games[gameCursor].slotName;
                 }
             }
 
@@ -1625,10 +1625,10 @@ void renderGamesUI(const std::string& headerTitle,
         }
         else if (isSearchMode) {
             if (!games.empty() && games[gameCursor].slotName == currentSlot) {
-                drawMedText(fb, 10, 221, "[A]Run [Y]Search [B]Back", COL_WHITE);
+                drawMedText(fb, 10, 221, "[A]Run [SELECT]Search [B]Back", COL_WHITE);
             }
             else {
-                drawMedText(fb, 10, 221, "[A]Locate Slot [Y]Search [B]Back", COL_WHITE);
+                drawMedText(fb, 10, 221, "[A]Locate Slot [SELECT]Search [B]Back", COL_WHITE);
             }
         }
         else if (isActiveSlot) {
@@ -1890,7 +1890,7 @@ int main(int argc, char* argv[]) {
                 screen = SCREEN_SLOTS;
                 renderMainUI(slots, slotCursor, currentSlot, statusMsg);
             }
-            else if (kDown & KEY_Y) {
+            else if (kDown & KEY_SELECT) {
                 if (promptSearchKeyword(searchKeyword)) {
                     slotGames = searchAllSlotsGames(slots, currentSlot, searchKeyword);
                     gameCursor = 0;
