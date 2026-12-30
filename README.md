@@ -58,7 +58,7 @@ You can customize the icon shown next to each slot on the main screen:
 #### Inactive Slot Game List & Global Search Results
 - **D-Pad (Up / Down) & D-Pad (Left / Right)**: Navigate games one by one or jump by page (6 items per page).
 - **A (in Global Search)**: If the selected game belongs to the currently active slot, launch it directly; otherwise, jump back to the main screen with the cursor automatically placed on the slot containing the game.
-- **Y (in Global Search)**: Enter a new search keyword.
+- **SELECT (in Global Search)**: Enter a new search keyword.
 - **B**: Return to the main slot list.
 
 ### 🛠️ Building from Source
@@ -123,7 +123,7 @@ You can customize the icon shown next to each slot on the main screen:
 #### 非激活槽位游戏列表与全局搜索结果界面
 - **十字键 上 / 下 与 十字键 左 / 右**: 逐条浏览或按页（每页 6 项）快速翻页。
 - **A 键（仅全局搜索模式）**: 若选中的游戏属于当前激活槽位，直接启动运行该游戏；若属于其他槽位，则自动返回主界面并将光标精准定位到该游戏所在的槽位（再按一次 `A` 即可立即切换过去）。
-- **Y 键（仅全局搜索模式）**: 重新输入关键字进行搜索。
+- **SELECT 键（仅全局搜索模式）**: 重新输入关键字进行搜索。
 - **B 键**: 返回主槽位列表。
 
 ### 🛠️ 源码编译
