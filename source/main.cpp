@@ -1896,12 +1896,12 @@ int main(int argc, char* argv[]) {
                     gameCursor = 0;
                     title = searchKeyword.empty() ? "All Games" : ("Find: " + searchKeyword);
                 }
-                gameStatusMsg.clear();
+                gameStatusMsg = "Searching all slots, please wait...";
                 renderGamesUI(title, slotGames, gameCursor, true, false, currentSlot, SORT_NAME, false, gameStatusMsg);
             }
             else if ((kDown & KEY_UP) && !slotGames.empty()) {
                 gameCursor = (gameCursor - 1 + (int)slotGames.size()) % (int)slotGames.size();
-                gameStatusMsg = "Searching all slots, please wait...";
+                gameStatusMsg.clear();
                 renderGamesUI(title, slotGames, gameCursor, true, false, currentSlot, SORT_NAME, false, gameStatusMsg);
             }
             else if ((kDown & KEY_DOWN) && !slotGames.empty()) {
