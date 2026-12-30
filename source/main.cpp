@@ -1899,6 +1899,7 @@ int main(int argc, char* argv[]) {
                     gameCursor = 0;
                     title = searchKeyword.empty() ? "All Games" : ("Find: " + searchKeyword);
                 }
+                gameStatusMsg.clear();
                 renderGamesUI(title, slotGames, gameCursor, true, false, currentSlot, SORT_NAME, false, gameStatusMsg);
             }
             else if ((kDown & KEY_UP) && !slotGames.empty()) {
