@@ -982,7 +982,9 @@ std::vector<SlotItem> getSlots(const std::string& currentSlot) {
         });
     return list;
 }
-
+std::string getSlotQueueFilePath(const std::string& slotName) {
+    return std::string(BANK_ROOT) + "/" + slotName + "/pending_cias.txt";
+}
 bool switchSlot(const std::string& currentSlot, const std::string& targetSlot, std::string& errMsg) {
     if (currentSlot == targetSlot) {
         errMsg = "Already active!";
@@ -1220,9 +1222,7 @@ std::string findCiaFileForTitle(u64 targetTitleId) {
     return matchedPath;
 }
 
-std::string getSlotQueueFilePath(const std::string& slotName) {
-    return std::string(BANK_ROOT) + "/" + slotName + "/pending_cias.txt";
-}
+
 
 int queueCiaForInstalledSlots(const GameItem& game,
     const std::vector<SlotItem>& slots,
@@ -1625,7 +1625,6 @@ int main(int argc, char* argv[]) {
     }
 
     AppScreen screen = SCREEN_SLOTS;
-    std::string statusMsg = "";
     std::string gameStatusMsg = "";
     std::string inspectSlot = "";
     std::string searchKeyword = "";
