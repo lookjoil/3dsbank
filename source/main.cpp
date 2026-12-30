@@ -1332,7 +1332,7 @@ void renderGamesUI(const std::string& headerTitle,
     if (confirmDelete && !games.empty()) {
         std::string extra;
         if (games[gameCursor].hasUpdate) extra += "+U";
-        if (games[gameCursor].hasDlc)    extra += "+D";
+        if (games[gameCursor].hasDlc)    extra += " +D";
 
         int subMaxX = extra.empty() ? 388 : 342;
         drawMedText(fb, 10, 201, "ID:" + games[gameCursor].fullTitleId, COL_YELLOW, subMaxX);
@@ -1344,7 +1344,7 @@ void renderGamesUI(const std::string& headerTitle,
         if (!games.empty()) {
             std::string extra;
             if (games[gameCursor].hasUpdate) extra += "+U";
-            if (games[gameCursor].hasDlc)    extra += "+D";
+            if (games[gameCursor].hasDlc)    extra += " +D";
 
             std::string subInfo;
             if (isActiveSlot && !isSearchMode && sortMode == SORT_TID) {
