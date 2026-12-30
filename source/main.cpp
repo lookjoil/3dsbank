@@ -1898,6 +1898,7 @@ int main(int argc, char* argv[]) {
                 }
                 gameStatusMsg = "Searching all slots, please wait...";
                 renderGamesUI(title, slotGames, gameCursor, true, false, currentSlot, SORT_NAME, false, gameStatusMsg);
+                gspWaitForVBlank();
             }
             else if ((kDown & KEY_UP) && !slotGames.empty()) {
                 gameCursor = (gameCursor - 1 + (int)slotGames.size()) % (int)slotGames.size();
