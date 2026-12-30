@@ -1260,14 +1260,14 @@ void loadSlotIcon(SlotItem& item, const std::string& currentSlot) {
     item.hasIcon = false;
     memset(item.iconPixels, 0, sizeof(item.iconPixels));
 
-    std::string primaryPath = getSlotRootPath(item.folderName, currentSlot) + "/picture.icon.png";
+    std::string primaryPath = getSlotRootPath(item.folderName, currentSlot) + "/icon.png";
     if (loadPngTo24x24Rgb565(primaryPath, item.iconPixels)) {
         item.hasIcon = true;
         return;
     }
 
     if (item.folderName == currentSlot) {
-        std::string fallbackPath = std::string(BANK_ROOT) + "/" + item.folderName + "/picture.icon.png";
+        std::string fallbackPath = std::string(BANK_ROOT) + "/" + item.folderName + "/icon.png";
         if (loadPngTo24x24Rgb565(fallbackPath, item.iconPixels)) {
             item.hasIcon = true;
         }
