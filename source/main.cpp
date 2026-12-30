@@ -1430,20 +1430,29 @@ int main(int argc, char* argv[]) {
                 statusMsg = "Added " + newName;
                 renderMainUI(slots, slotCursor, currentSlot, statusMsg);
             } else if (kDown & KEY_X) {
-                statusMsg = "Caching names, please wait...";
                 inspectSlot = slots[slotCursor].folderName;
+                statusMsg = "Loading " + inspectSlot + ", please wait...";
+                renderMainUI(slots, slotCursor, currentSlot, statusMsg);
+                gspWaitForVBlank();
+
                 slotGames = scanSlotGames(inspectSlot, currentSlot);
                 gameCursor = 0;
                 activeSortMode = SORT_RECENT;
                 confirmDelete = false;
+                statusMsg.clear();
                 gameStatusMsg.clear();
                 screen = SCREEN_GAMES;
                 renderGamesUI(inspectSlot, slotGames, gameCursor, false, inspectSlot == currentSlot, activeSortMode, confirmDelete, gameStatusMsg);
             } else if (kDown & KEY_SELECT) {
                 if (promptSearchKeyword(searchKeyword)) {
+                    statusMsg = "Searching all slots, please wait...";
+                    renderMainUI(slots, slotCursor, currentSlot, statusMsg);
+                    gspWaitForVBlank();
+
                     slotGames = searchAllSlotsGames(slots, currentSlot, searchKeyword);
                     gameCursor = 0;
                     confirmDelete = false;
+                    statusMsg.clear();
                     gameStatusMsg.clear();
                     screen = SCREEN_SEARCH;
                     std::string title = searchKeyword.empty() ? "All Games" : ("Find: " + searchKeyword);
