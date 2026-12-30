@@ -530,7 +530,7 @@ bool promptSearchKeyword(std::string& outKeyword) {
     SwkbdState swkbd;
     char inputBuf[64] = { 0 };
 
-    swkbdInit(&swkbd, SWKBD_TYPE_NORMAL, 2, 60);
+    swkbdInit(&swkbd, SWKBD_TYPE_QWERTY, 2, 60);
     swkbdSetHintText(&swkbd, "Keyword (or leave empty for ALL games)");
     swkbdSetInitialText(&swkbd, outKeyword.c_str());
     swkbdSetFeatures(&swkbd, SWKBD_ALLOW_HOME | SWKBD_ALLOW_RESET | SWKBD_ALLOW_POWER);
