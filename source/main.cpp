@@ -1139,6 +1139,7 @@ void renderGamesUI(const std::string& headerTitle,
     int gameCursor,
     bool isSearchMode,
     bool isActiveSlot,
+    const std::string& currentSlot,
     SortMode sortMode,
     bool confirmDelete,
     const std::string& statusMsg) {
@@ -1243,7 +1244,12 @@ void renderGamesUI(const std::string& headerTitle,
             drawMedText(fb, 10, 221, statusMsg, COL_GREEN, 390);
         }
         else if (isSearchMode) {
-            drawMedText(fb, 10, 221, "[A]Locate Slot [Y]Search [B]Back", COL_WHITE);
+            if (!games.empty() && games[gameCursor].slotName == currentSlot) {
+                drawMedText(fb, 10, 221, "[A]Run [Y]Search [B]Back", COL_WHITE);
+            }
+            else {
+                drawMedText(fb, 10, 221, "[A]Locate Slot [Y]Search [B]Back", COL_WHITE);
+            }
         }
         else if (isActiveSlot) {
             drawMedText(fb, 10, 221, "[A]Run [X]Del [L]Sort [</>]Pg [B]Back", COL_WHITE, 390);
@@ -1495,6 +1501,7 @@ int main(int argc, char* argv[]) {
             std::string title = searchKeyword.empty() ? "All Games" : ("Find: " + searchKeyword);
             if (kDown & KEY_B) {
                 statusMsg.clear();
+                gameStatusMsg.clear();
                 screen = SCREEN_SLOTS;
                 renderMainUI(slots, slotCursor, currentSlot, statusMsg);
             }
@@ -1504,35 +1511,69 @@ int main(int argc, char* argv[]) {
                     gameCursor = 0;
                     title = searchKeyword.empty() ? "All Games" : ("Find: " + searchKeyword);
                 }
-                renderGamesUI(title, slotGames, gameCursor, true, false, SORT_NAME, false, "");
+                gameStatusMsg.clear();
+                renderGamesUI(title, slotGames, gameCursor, true, false, currentSlot, SORT_NAME, false, gameStatusMsg);
             }
             else if ((kDown & KEY_UP) && !slotGames.empty()) {
                 gameCursor = (gameCursor - 1 + (int)slotGames.size()) % (int)slotGames.size();
-                renderGamesUI(title, slotGames, gameCursor, true, false, SORT_NAME, false, "");
+                gameStatusMsg.clear();
+                renderGamesUI(title, slotGames, gameCursor, true, false, currentSlot, SORT_NAME, false, gameStatusMsg);
             }
             else if ((kDown & KEY_DOWN) && !slotGames.empty()) {
                 gameCursor = (gameCursor + 1) % (int)slotGames.size();
-                renderGamesUI(title, slotGames, gameCursor, true, false, SORT_NAME, false, "");
+                gameStatusMsg.clear();
+                renderGamesUI(title, slotGames, gameCursor, true, false, currentSlot, SORT_NAME, false, gameStatusMsg);
             }
             else if ((kDown & KEY_LEFT) && !slotGames.empty()) {
                 gameCursor = std::max(0, gameCursor - 6);
-                renderGamesUI(title, slotGames, gameCursor, true, false, SORT_NAME, false, "");
+                gameStatusMsg.clear();
+                renderGamesUI(title, slotGames, gameCursor, true, false, currentSlot, SORT_NAME, false, gameStatusMsg);
             }
             else if ((kDown & KEY_RIGHT) && !slotGames.empty()) {
                 gameCursor = std::min((int)slotGames.size() - 1, gameCursor + 6);
-                renderGamesUI(title, slotGames, gameCursor, true, false, SORT_NAME, false, "");
+                gameStatusMsg.clear();
+                renderGamesUI(title, slotGames, gameCursor, true, false, currentSlot, SORT_NAME, false, gameStatusMsg);
             }
             else if ((kDown & KEY_A) && !slotGames.empty()) {
                 std::string foundSlot = slotGames[gameCursor].slotName;
-                for (size_t i = 0; i < slots.size(); ++i) {
-                    if (slots[i].folderName == foundSlot) {
-                        slotCursor = (int)i;
+                if (foundSlot == currentSlot) {
+                    gameStatusMsg = "Launching...";
+                    renderGamesUI(title, slotGames, gameCursor, true, false, currentSlot, SORT_NAME, false, gameStatusMsg);
+                    gspWaitForVBlank();
+
+                    if (R_SUCCEEDED(amRes)) {
+                        amExit();
+                        amRes = -1;
+                    }
+                    if (R_SUCCEEDED(nsRes)) {
+                        nsExit();
+                        nsRes = -1;
+                    }
+
+                    if (launchTitle(slotGames[gameCursor].titleId, gameStatusMsg)) {
+                        while (aptMainLoop()) {
+                            gspWaitForVBlank();
+                        }
                         break;
                     }
+                    else {
+                        amRes = amInit();
+                        nsRes = nsInit();
+                        renderGamesUI(title, slotGames, gameCursor, true, false, currentSlot, SORT_NAME, false, gameStatusMsg);
+                    }
                 }
-                statusMsg = "Located in " + foundSlot + " (Press A to switch)";
-                screen = SCREEN_SLOTS;
-                renderMainUI(slots, slotCursor, currentSlot, statusMsg);
+                else {
+                    for (size_t i = 0; i < slots.size(); ++i) {
+                        if (slots[i].folderName == foundSlot) {
+                            slotCursor = (int)i;
+                            break;
+                        }
+                    }
+                    statusMsg = "Located in " + foundSlot + " (Press A to switch)";
+                    gameStatusMsg.clear();
+                    screen = SCREEN_SLOTS;
+                    renderMainUI(slots, slotCursor, currentSlot, statusMsg);
+                }
             }
         }
         gspWaitForVBlank();
