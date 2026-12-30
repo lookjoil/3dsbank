@@ -1892,13 +1892,14 @@ int main(int argc, char* argv[]) {
             }
             else if (kDown & KEY_SELECT) {
                 if (promptSearchKeyword(searchKeyword)) {
+                    gameStatusMsg = "Searching all slots, please wait...";
+                    renderGamesUI(title, slotGames, gameCursor, true, false, currentSlot, SORT_NAME, false, gameStatusMsg);
+                    gspWaitForVBlank();
                     slotGames = searchAllSlotsGames(slots, currentSlot, searchKeyword);
                     gameCursor = 0;
                     title = searchKeyword.empty() ? "All Games" : ("Find: " + searchKeyword);
                 }
-                gameStatusMsg = "Searching all slots, please wait...";
                 renderGamesUI(title, slotGames, gameCursor, true, false, currentSlot, SORT_NAME, false, gameStatusMsg);
-                gspWaitForVBlank();
             }
             else if ((kDown & KEY_UP) && !slotGames.empty()) {
                 gameCursor = (gameCursor - 1 + (int)slotGames.size()) % (int)slotGames.size();
