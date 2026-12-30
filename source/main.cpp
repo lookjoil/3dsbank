@@ -279,8 +279,177 @@ void drawSmallIcon(u8* fb, int dstX, int dstY, const u16* iconData, bool hasIcon
     }
 }
 // 轻量级 PNG 解码器（支持 8-bit 灰度/RGB/RGBA/调色板 PNG，自动缩放到 24x24 RGB565）
-#include <zlib.h>
+// 纯 C++ RFC1951 (Deflate/Zlib) 解压器与 PNG 解码器（零外部库依赖）
+struct BitReader {
+    const u8* data;
+    size_t size;
+    size_t bytePos;
+    int bitPos;
 
+    u32 readBits(int n) {
+        u32 val = 0;
+        for (int i = 0; i < n; ++i) {
+            if (bytePos >= size) return 0;
+            u32 bit = (data[bytePos] >> bitPos) & 1U;
+            val |= (bit << i);
+            bitPos++;
+            if (bitPos == 8) {
+                bitPos = 0;
+                bytePos++;
+            }
+        }
+        return val;
+    }
+
+    void alignByte() {
+        if (bitPos != 0) {
+            bitPos = 0;
+            bytePos++;
+        }
+    }
+};
+
+struct HuffTree {
+    int counts[16];
+    int symbols[288];
+
+    bool build(const u8* lengths, int numSymbols) {
+        memset(counts, 0, sizeof(counts));
+        for (int i = 0; i < numSymbols; ++i) {
+            if (lengths[i] > 15) return false;
+            counts[lengths[i]]++;
+        }
+        counts[0] = 0;
+        int offsets[16];
+        offsets[1] = 0;
+        for (int i = 1; i < 15; ++i) {
+            offsets[i + 1] = offsets[i] + counts[i];
+        }
+        for (int i = 0; i < numSymbols; ++i) {
+            if (lengths[i] != 0) {
+                symbols[offsets[lengths[i]]++] = i;
+            }
+        }
+        return true;
+    }
+
+    int decode(BitReader& br) const {
+        int code = 0;
+        int first = 0;
+        int index = 0;
+        for (int len = 1; len <= 15; ++len) {
+            code |= (int)br.readBits(1);
+            int count = counts[len];
+            if (code - count < first) {
+                return symbols[index + (code - first)];
+            }
+            index += count;
+            first += count;
+            first <<= 1;
+            code <<= 1;
+        }
+        return -1;
+    }
+};
+
+bool zlibDecompressSimple(const u8* src, size_t srcLen, std::vector<u8>& out, size_t expectedSize) {
+    if (srcLen < 6) return false;
+    BitReader br{ src + 2, srcLen - 2, 0, 0 };
+    out.clear();
+    out.reserve(expectedSize);
+
+    static const int lenBase[29] = { 3,4,5,6,7,8,9,10,11,13,15,17,19,23,27,31,35,43,51,59,67,83,99,115,131,163,195,227,258 };
+    static const int lenExt[29]  = { 0,0,0,0,0,0,0,0,1,1,1,1,2,2,2,2,3,3,3,3,4,4,4,4,5,5,5,5,0 };
+    static const int distBase[30]= { 1,2,3,4,5,7,9,13,17,25,33,49,65,97,129,193,257,385,513,769,1025,1537,2049,3073,4097,6145,8193,12289,16385,24577 };
+    static const int distExt[30] = { 0,0,0,0,1,1,2,2,3,3,4,4,5,5,6,6,7,7,8,8,9,9,10,10,11,11,12,12,13,13 };
+    static const int clOrder[19] = { 16,17,18,0,8,7,9,6,10,5,11,4,12,3,13,2,14,1,15 };
+
+    bool bfinal = false;
+    while (!bfinal) {
+        bfinal = (br.readBits(1) != 0);
+        u32 btype = br.readBits(2);
+
+        if (btype == 0) {
+            br.alignByte();
+            if (br.bytePos + 4 > br.size) return false;
+            u16 len  = (u16)(br.data[br.bytePos] | (br.data[br.bytePos + 1] << 8));
+            u16 nlen = (u16)(br.data[br.bytePos + 2] | (br.data[br.bytePos + 3] << 8));
+            br.bytePos += 4;
+            if ((u16)~len != nlen || br.bytePos + len > br.size) return false;
+            out.insert(out.end(), br.data + br.bytePos, br.data + br.bytePos + len);
+            br.bytePos += len;
+        } else if (btype == 1 || btype == 2) {
+            HuffTree litTree, distTree;
+            if (btype == 1) {
+                u8 litLens[288], distLens[32];
+                for (int i = 0; i <= 143; ++i) litLens[i] = 8;
+                for (int i = 144; i <= 255; ++i) litLens[i] = 9;
+                for (int i = 256; i <= 279; ++i) litLens[i] = 7;
+                for (int i = 280; i <= 287; ++i) litLens[i] = 8;
+                for (int i = 0; i < 32; ++i) distLens[i] = 5;
+                litTree.build(litLens, 288);
+                distTree.build(distLens, 32);
+            } else {
+                int hlit  = (int)br.readBits(5) + 257;
+                int hdist = (int)br.readBits(5) + 1;
+                int hclen = (int)br.readBits(4) + 4;
+                u8 clLens[19] = {0};
+                for (int i = 0; i < hclen; ++i) clLens[clOrder[i]] = (u8)br.readBits(3);
+
+                HuffTree clTree;
+                if (!clTree.build(clLens, 19)) return false;
+
+                int totalCodes = hlit + hdist;
+                std::vector<u8> codeLens(totalCodes, 0);
+                int idx = 0;
+                while (idx < totalCodes) {
+                    int sym = clTree.decode(br);
+                    if (sym < 0) return false;
+                    if (sym < 16) {
+                        codeLens[idx++] = (u8)sym;
+                    } else if (sym == 16) {
+                        if (idx == 0) return false;
+                        int rep = (int)br.readBits(2) + 3;
+                        u8 prev = codeLens[idx - 1];
+                        while (rep-- > 0 && idx < totalCodes) codeLens[idx++] = prev;
+                    } else if (sym == 17) {
+                        int rep = (int)br.readBits(3) + 3;
+                        while (rep-- > 0 && idx < totalCodes) codeLens[idx++] = 0;
+                    } else if (sym == 18) {
+                        int rep = (int)br.readBits(7) + 11;
+                        while (rep-- > 0 && idx < totalCodes) codeLens[idx++] = 0;
+                    }
+                }
+                if (!litTree.build(codeLens.data(), hlit)) return false;
+                if (!distTree.build(codeLens.data() + hlit, hdist)) return false;
+            }
+
+            while (true) {
+                int sym = litTree.decode(br);
+                if (sym < 0) return false;
+                if (sym < 256) {
+                    out.push_back((u8)sym);
+                } else if (sym == 256) {
+                    break;
+                } else {
+                    int lIdx = sym - 257;
+                    if (lIdx < 0 || lIdx >= 29) return false;
+                    int length = lenBase[lIdx] + (int)br.readBits(lenExt[lIdx]);
+                    int dIdx = distTree.decode(br);
+                    if (dIdx < 0 || dIdx >= 30) return false;
+                    int dist = distBase[dIdx] + (int)br.readBits(distExt[dIdx]);
+                    if (dist <= 0 || (size_t)dist > out.size()) return false;
+                    for (int k = 0; k < length; ++k) {
+                        out.push_back(out[out.size() - (size_t)dist]);
+                    }
+                }
+            }
+        } else {
+            return false;
+        }
+    }
+    return out.size() == expectedSize;
+}
 static u32 readBe32(const u8* p) {
     return ((u32)p[0] << 24) | ((u32)p[1] << 16) | ((u32)p[2] << 8) | (u32)p[3];
 }
@@ -353,19 +522,18 @@ bool loadPngTo24x24Rgb565(const std::string& pngPath, u16* outRgb565) {
     }
 
     int channels = 0;
-    if (colorType == 0) channels = 1;      // Gray
-    else if (colorType == 2) channels = 3; // RGB
-    else if (colorType == 3) channels = 1; // Indexed
-    else if (colorType == 4) channels = 2; // Gray + Alpha
-    else if (colorType == 6) channels = 4; // RGBA
+    if (colorType == 0) channels = 1;
+    else if (colorType == 2) channels = 3;
+    else if (colorType == 3) channels = 1;
+    else if (colorType == 4) channels = 2;
+    else if (colorType == 6) channels = 4;
     else return false;
 
     size_t stride = (size_t)imgW * channels;
     size_t rawSize = (size_t)imgH * (stride + 1);
-    std::vector<u8> rawBuf(rawSize);
+    std::vector<u8> rawBuf;
 
-    uLongf destLen = (uLongf)rawSize;
-    if (uncompress(rawBuf.data(), &destLen, idatData.data(), (uLong)idatData.size()) != Z_OK || destLen != rawSize) {
+    if (!zlibDecompressSimple(idatData.data(), idatData.size(), rawBuf, rawSize)) {
         return false;
     }
 
@@ -390,7 +558,6 @@ bool loadPngTo24x24Rgb565(const std::string& pngPath, u16* outRgb565) {
         }
     }
 
-    // 缩放至 24x24，并与背景色 (18, 22, 30) 混合透明通道后转为 RGB565
     for (int dy = 0; dy < 24; ++dy) {
         u32 sy = (u32)((dy * imgH) / 24);
         if (sy >= imgH) sy = imgH - 1;
@@ -432,6 +599,7 @@ bool loadPngTo24x24Rgb565(const std::string& pngPath, u16* outRgb565) {
     }
     return true;
 }
+
 
 void drawLinearIcon24(u8* fb, int dstX, int dstY, const u16* iconData, bool hasIcon) {
     const int iconSize = 24;
