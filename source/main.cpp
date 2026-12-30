@@ -1156,7 +1156,7 @@ int syncGameBodyToOtherSlots(const GameItem& game,
     }
 
     int copiedCount = 0;
-    int targetCandidates = 0;
+    int installedSlotsCount = 0;
 
     for (const auto& slot : slots) {
         if (slot.folderName == currentSlot) continue;
@@ -1166,7 +1166,16 @@ int syncGameBodyToOtherSlots(const GameItem& game,
         std::string dstSub = findId0Id1Subpath(dstRoot);
         if (dstSub.empty()) continue;
 
-        targetCandidates++;
+        std::string dstAppParent = dstRoot + "/" + dstSub + "/title/00040000";
+        std::string dstDirName = findMatchingHex8DirName(dstAppParent, game.lowTitleId);
+        std::string dstGameDir = dstAppParent + "/" + dstDirName;
+
+        // 先检查目标槽位是否已存在该游戏的文件夹，不存在则跳过
+        if (!dirExists(dstGameDir.c_str())) {
+            continue;
+        }
+
+        installedSlotsCount++;
         u8* fb = gfxGetFramebuffer(GFX_TOP, GFX_LEFT, nullptr, nullptr);
         if (fb) {
             clearScreen(fb, COL_BG);
@@ -1177,29 +1186,23 @@ int syncGameBodyToOtherSlots(const GameItem& game,
             gspWaitForVBlank();
         }
 
-        std::string dstAppParent = dstRoot + "/" + dstSub + "/title/00040000";
-        ensureDirRecursive(dstAppParent);
-        std::string dstDirName = findMatchingHex8DirName(dstAppParent, game.lowTitleId);
-        std::string dstGameDir = dstAppParent + "/" + dstDirName;
-
-        if (dirExists(dstGameDir.c_str())) {
-            cleanDirExceptLocale(dstGameDir, false);
-        }
+        cleanDirExceptLocale(dstGameDir, false);
 
         if (copyDirRecursive(srcGameDir, dstGameDir)) {
             copiedCount++;
         }
     }
 
-    if (targetCandidates == 0) {
-        statusOut = "No other initialized slots.";
+    if (installedSlotsCount == 0) {
+        statusOut = "Not installed in other slots.";
     } else {
         char buf[64];
-        snprintf(buf, sizeof(buf), "Copied to %d/%d slot(s)!", copiedCount, targetCandidates);
+        snprintf(buf, sizeof(buf), "Updated %d/%d slot(s)!", copiedCount, installedSlotsCount);
         statusOut = std::string(buf);
     }
     return copiedCount;
 }
+
 //7
 void renderMainUI(const std::vector<SlotItem>& slots, int cursor, const std::string& currentSlot, const std::string& statusMsg) {
     u8* fb = gfxGetFramebuffer(GFX_TOP, GFX_LEFT, nullptr, nullptr);
