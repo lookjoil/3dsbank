@@ -863,10 +863,10 @@ std::vector<GameItem> searchAllSlotsGames(const std::vector<SlotItem>& slots,
 
 std::string readCurrentSlot() {
     FILE* f = fopen(INI_PATH, "r");
-    if (!f) return "Slot0";
+    if (!f) return "Slot1";
 
     char line[256];
-    std::string current = "Slot0";
+    std::string current = "Slot1";
     while (fgets(line, sizeof(line), f)) {
         std::string str(line);
         size_t eqPos = str.find('=');
@@ -887,6 +887,7 @@ std::string readCurrentSlot() {
     fclose(f);
     return current;
 }
+
 
 void writeCurrentSlot(const std::string& slotName) {
     ensureDir(BANK_ROOT);
@@ -922,7 +923,7 @@ std::vector<SlotItem> getSlots(const std::string& currentSlot) {
         closedir(dir);
     }
 
-    for (int i = 0; i <= 4; ++i) {
+    for (int i = 1; i <= 5; ++i) {
         std::string defaultName = "Slot" + std::to_string(i);
         bool found = false;
         for (const auto& item : list) {
