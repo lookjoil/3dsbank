@@ -16,7 +16,7 @@ A fast, native 3DS mode Nintendo 3DS folder switcher & multi-slot game manager (
   - **4 Sorting Modes (`[L]`)**: In the active slot, cycle between **Recent** (by last played time from system activity log), **Name** (alphabetical), **ID** (displays 16-digit Title IDs in the list), and **Install** (by installation order, newest first).
   - **Direct Game Launch (`[A]`)**: Launch any installed title directly from the active slot list.
   - **Flexible Uninstallation (`[X]`)**: Uninstall the base game along with its Updates, DLC, tickets, and `sdmc:/luma/titles/<TitleID>/` files (preserving `locale.txt`), or delete only the base game (`[Y]`).
-  - **Cross-Slot Game Body Sync (`[Y]`)**: Copy the selected title's main application folder (`title/00040000/<lowId>`) from the active slot to all other initialized slots in one click, making it easy to update shared games or homebrew across every slot at once.
+  - **Cross-Slot Game Body Sync (`[Y]`)**: Automatically checks other slots for an existing installation of the selected title (`title/00040000/<lowId>`) and overwrites only those matching folders (skipping slots where the game is not installed), allowing you to update shared games or homebrew across all installed slots in one click.
 - **Global Multi-Slot Game Search & Master List (`[SELECT]`)**: Search across all slots at once via the native 3DS software keyboard (`swkbd`) by game title or Title ID—or leave the search box empty and tap `Search` to view a complete master list of every game across all slots. Select any result and press `A` to jump directly to its slot.
 - **Fast Single-File Metadata Cache**: Automatically caches game titles (`sdmc:/3DSBank/titles.txt`) and packed 24x24 icons (`sdmc:/3DSBank/icons.dat`) when inspecting an active slot, enabling instant < 0.1s browsing and global searches across inactive slots afterward.
 - **Safe & Auto-Reboot**: Includes conflict checks before renaming directories and automatically triggers a hardware reboot (`NS_RebootSystem`) to refresh the HOME Menu immediately.
@@ -41,7 +41,7 @@ A fast, native 3DS mode Nintendo 3DS folder switcher & multi-slot game manager (
 - **D-Pad (Up / Down) & D-Pad (Left / Right)**: Navigate games one by one or jump by page (6 items per page).
 - **A**: Launch the selected game directly.
 - **L**: Cycle sort mode (`Recent` → `Name` → `ID` → `Install`) and reset the cursor to the top.
-- **Y**: Copy the selected game's main folder (`title/00040000/<lowId>`) to the corresponding path in all other initialized slots.
+- **Y**: Copy and overwrite the selected game's main folder (`title/00040000/<lowId>`) into other slots where the game is already installed (skips slots without it).
 - **X**: Enter delete confirmation for the selected game:
   - **X**: Delete **Game + Updates + DLC + Tickets + Luma files** (keeps `locale.txt`).
   - **Y**: Delete **Base Game & Ticket only**.
@@ -72,7 +72,7 @@ A fast, native 3DS mode Nintendo 3DS folder switcher & multi-slot game manager (
   - **4 种排序切换（`[L]` 键）**: 在当前激活槽位中，支持在 **Recent**（读取系统游玩记录按最后游玩时间排序）、**Name**（按游戏名称字母排序）、**ID**（按 Title ID 排序并直接显示 Title ID）与 **Install**（按安装时间倒序排列，最新安装的排在最前面）之间循环切换。
   - **直接启动游戏（`[A]` 键）**: 在激活槽位列表中选中游戏按 `A` 即可直接跳转启动，无需退回桌面。
   - **灵活卸载清理（`[X]` 键）**: 支持连带删除游戏本体、更新补丁（`0004000E`）、DLC（`0004008C`）、对应 Ticket 及 `sdmc:/luma/titles/<TitleID>/` 目录（自动保留 `locale.txt`），也可选择仅删除游戏本体（`[Y]`）。
-  - **跨槽位一键同步更新游戏主体（`[Y]` 键）**: 在激活槽位选中游戏或自制软件按 `Y` 键，自动将其游戏主体文件夹（`title/00040000/<lowId>`）复制覆盖到其他所有已初始化槽位的对应目录下，一次操作即可完成全槽位版本更新。
+  - **跨槽位一键同步更新游戏主体（`[Y]` 键）**: 在激活槽位选中游戏或自制软件按 `Y` 键，自动检测其他所有槽位中是否已安装该游戏（存在 `title/00040000/<lowId>` 目录），仅对已安装的槽位执行覆盖更新（未安装的槽位自动跳过），一次操作即可完成全槽位版本更新。
 - **全局跨槽位搜游戏 & 全卡游戏总表（`[SELECT]` 键）**: 调用 3DS 系统原生软键盘，输入关键字（支持游戏名或 Title ID）即可一键检索该游戏存放在哪个槽位；输入框留空直接点 `Search` 还能汇总列出全卡所有槽位的全部游戏总表，选中游戏按 `A` 即可自动定位到对应槽位。
 - **单文件高速元数据缓存**: 在 `[ACTIVE]` 激活槽位查看游戏时，自动将游戏名称（`sdmc:/3DSBank/titles.txt`）与 24×24 图标打包写入单文件二进制缓存（`sdmc:/3DSBank/icons.dat`），后续浏览任何非激活槽位或全局搜索均可在 0.1 秒内秒开并完整显示图标与名称。
 - **防呆保护与自动重启**: 重命名前自动检测目录冲突防止数据覆盖，切换完成后自动触发硬件软重启刷新 3DS 主界面图标（突破单卡 300 图标上限限制）。
@@ -100,7 +100,7 @@ A fast, native 3DS mode Nintendo 3DS folder switcher & multi-slot game manager (
 - **十字键 上 / 下 与 十字键 左 / 右**: 逐条浏览或按页（每页 6 项）快速翻页。
 - **A 键**: 直接运行选中的游戏。
 - **L 键**: 循环切换排序方式（`Recent` → `Name` → `ID` → `Install`），并将光标重置到第一行。
-- **Y 键**: 将选中游戏的主体文件夹（`title/00040000/<lowId>`）批量复制同步到其他所有已初始化槽位的对应目录下。
+- **Y 键**: 检查其他槽位是否已安装该游戏（存在 `title/00040000/<lowId>` 文件夹），并对已安装的槽位覆盖同步最新的游戏主体文件（未安装的槽位自动跳过）。
 - **X 键**: 进入选中游戏的删除确认状态：
   - **X 键**: 删除 **游戏本体 + 更新补丁 + DLC + Ticket + Luma 文件夹**（保留 `locale.txt`）。
   - **Y 键**: **仅删除游戏本体**及其 Ticket。
