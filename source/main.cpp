@@ -11,12 +11,12 @@
 #include <sys/stat.h>
 #include <dirent.h>
 
-static const char* N3DS_DIR         = "sdmc:/Nintendo 3DS";
-static const char* BANK_ROOT        = "sdmc:/3DSBank";
-static const char* CIA_POOL_DIR     = "sdmc:/3DSBank/cias";
-static const char* INI_PATH         = "sdmc:/3DSBank/3DSBank.ini";
+static const char* N3DS_DIR = "sdmc:/Nintendo 3DS";
+static const char* BANK_ROOT = "sdmc:/3DSBank";
+static const char* CIA_POOL_DIR = "sdmc:/3DSBank/cias";
+static const char* INI_PATH = "sdmc:/3DSBank/3DSBank.ini";
 static const char* TITLE_CACHE_PATH = "sdmc:/3DSBank/titles.txt";
-static const char* ICON_PACK_PATH   = "sdmc:/3DSBank/icons.dat";
+static const char* ICON_PACK_PATH = "sdmc:/3DSBank/icons.dat";
 
 extern const u8 default_font_bin[];
 
@@ -25,20 +25,20 @@ static const int SCREEN_H = 240;
 
 struct Color { u8 r, g, b; };
 
-static const Color COL_BG      = { 18,  22,  30};
-static const Color COL_WHITE   = {240, 240, 240};
-static const Color COL_CYAN    = { 80, 220, 255};
-static const Color COL_GREEN   = { 80, 240, 120};
-static const Color COL_YELLOW  = {255, 220,  60};
-static const Color COL_GRAY    = {140, 150, 165};
-static const Color COL_RED     = {255,  90,  90};
-static const Color COL_SEL_BG  = { 40,  55,  80};
-static const Color COL_WARN_BG = { 90,  25,  25};
+static const Color COL_BG = { 18,  22,  30 };
+static const Color COL_WHITE = { 240, 240, 240 };
+static const Color COL_CYAN = { 80, 220, 255 };
+static const Color COL_GREEN = { 80, 240, 120 };
+static const Color COL_YELLOW = { 255, 220,  60 };
+static const Color COL_GRAY = { 140, 150, 165 };
+static const Color COL_RED = { 255,  90,  90 };
+static const Color COL_SEL_BG = { 40,  55,  80 };
+static const Color COL_WARN_BG = { 90,  25,  25 };
 
 enum SortMode {
-    SORT_RECENT  = 0,
-    SORT_NAME    = 1,
-    SORT_TID     = 2,
+    SORT_RECENT = 0,
+    SORT_NAME = 1,
+    SORT_TID = 2,
     SORT_INSTALL = 3
 };
 
@@ -96,7 +96,8 @@ inline void blendPixel(u8* fb, int px, int py, Color c, u8 alpha) {
         fb[idx + 0] = c.b;
         fb[idx + 1] = c.g;
         fb[idx + 2] = c.r;
-    } else {
+    }
+    else {
         u32 a = alpha;
         u32 inv = 255 - a;
         fb[idx + 0] = (u8)((c.b * a + fb[idx + 0] * inv) / 255);
@@ -114,9 +115,9 @@ void drawSysGlyph(u8* fb, int dstX, int dstY, const fontGlyphPos_s& gpos, Color 
     int sheetH = tglp->sheetHeight;
     if (sheetW <= 0 || sheetH <= 0) return;
 
-    int srcX0 = (int)(gpos.texcoord.left   * sheetW + 0.5f);
-    int srcX1 = (int)(gpos.texcoord.right  * sheetW + 0.5f);
-    int srcY0 = (int)((1.0f - gpos.texcoord.top)    * sheetH + 0.5f);
+    int srcX0 = (int)(gpos.texcoord.left * sheetW + 0.5f);
+    int srcX1 = (int)(gpos.texcoord.right * sheetW + 0.5f);
+    int srcY0 = (int)((1.0f - gpos.texcoord.top) * sheetH + 0.5f);
     int srcY1 = (int)((1.0f - gpos.texcoord.bottom) * sheetH + 0.5f);
 
     if (srcX0 > srcX1) std::swap(srcX0, srcX1);
@@ -233,8 +234,8 @@ void drawMedText(u8* fb, int x, int y, const std::string& text, Color c, int max
 void drawSmallIcon(u8* fb, int dstX, int dstY, const u16* iconData, bool hasIcon) {
     const int iconSize = 24;
     if (!hasIcon || !iconData) {
-        drawRect(fb, dstX, dstY, iconSize, iconSize, {55, 65, 85});
-        drawRect(fb, dstX + 2, dstY + 2, iconSize - 4, iconSize - 4, {35, 42, 56});
+        drawRect(fb, dstX, dstY, iconSize, iconSize, { 55, 65, 85 });
+        drawRect(fb, dstX + 2, dstY + 2, iconSize - 4, iconSize - 4, { 35, 42, 56 });
         return;
     }
 
@@ -266,8 +267,8 @@ void drawSmallIcon(u8* fb, int dstX, int dstY, const u16* iconData, bool hasIcon
             u16 rgb565 = iconData[tileIdx * 64 + inTile];
 
             u8 r = (u8)(((rgb565 >> 11) & 0x1F) * 255 / 31);
-            u8 g = (u8)(((rgb565 >> 5)  & 0x3F) * 255 / 63);
-            u8 b = (u8)(( rgb565        & 0x1F) * 255 / 31);
+            u8 g = (u8)(((rgb565 >> 5) & 0x3F) * 255 / 63);
+            u8 b = (u8)((rgb565 & 0x1F) * 255 / 31);
 
             int idx = (px * SCREEN_H + (SCREEN_H - 1 - py)) * 3;
             fb[idx + 0] = b;
@@ -358,23 +359,28 @@ std::string decodeUtf16LeToUtf8(const u8* rawBytes, size_t maxChars) {
             if (low >= 0xDC00 && low <= 0xDFFF) {
                 cp = 0x10000 + (((u32)(ch - 0xD800) << 10) | (u32)(low - 0xDC00));
                 i++;
-            } else {
+            }
+            else {
                 continue;
             }
-        } else if (ch >= 0xDC00 && ch <= 0xDFFF) {
+        }
+        else if (ch >= 0xDC00 && ch <= 0xDFFF) {
             continue;
         }
 
         if (cp < 0x80) {
             out.push_back((char)cp);
-        } else if (cp < 0x800) {
+        }
+        else if (cp < 0x800) {
             out.push_back((char)(0xC0 | (cp >> 6)));
             out.push_back((char)(0x80 | (cp & 0x3F)));
-        } else if (cp < 0x10000) {
+        }
+        else if (cp < 0x10000) {
             out.push_back((char)(0xE0 | (cp >> 12)));
             out.push_back((char)(0x80 | ((cp >> 6) & 0x3F)));
             out.push_back((char)(0x80 | (cp & 0x3F)));
-        } else {
+        }
+        else {
             out.push_back((char)(0xF0 | (cp >> 18)));
             out.push_back((char)(0x80 | ((cp >> 12) & 0x3F)));
             out.push_back((char)(0x80 | ((cp >> 6) & 0x3F)));
@@ -499,28 +505,31 @@ void sortGameItems(std::vector<GameItem>& games, SortMode mode) {
     if (mode == SORT_RECENT) {
         std::sort(games.begin(), games.end(), [](const GameItem& a, const GameItem& b) {
             return a.recentIndex < b.recentIndex;
-        });
-    } else if (mode == SORT_NAME) {
+            });
+    }
+    else if (mode == SORT_NAME) {
         std::sort(games.begin(), games.end(), [](const GameItem& a, const GameItem& b) {
             std::string la = toLowerStr(a.displayName);
             std::string lb = toLowerStr(b.displayName);
             if (la != lb) return la < lb;
             return a.titleId < b.titleId;
-        });
-    } else if (mode == SORT_TID) {
+            });
+    }
+    else if (mode == SORT_TID) {
         std::sort(games.begin(), games.end(), [](const GameItem& a, const GameItem& b) {
             return a.titleId < b.titleId;
-        });
-    } else if (mode == SORT_INSTALL) {
+            });
+    }
+    else if (mode == SORT_INSTALL) {
         std::sort(games.begin(), games.end(), [](const GameItem& a, const GameItem& b) {
             return a.installIndex < b.installIndex;
-        });
+            });
     }
 }
 
 bool promptSearchKeyword(std::string& outKeyword) {
     SwkbdState swkbd;
-    char inputBuf[64] = {0};
+    char inputBuf[64] = { 0 };
 
     swkbdInit(&swkbd, SWKBD_TYPE_NORMAL, 2, 60);
     swkbdSetHintText(&swkbd, "Keyword (or leave empty for ALL games)");
@@ -551,9 +560,9 @@ bool getCiaTitleId(const std::string& ciaPath, u64& outTitleId) {
     u32 ticketSize = 0;
     u32 tmdSize = 0;
     memcpy(&headerSize, hdr + 0x00, sizeof(u32));
-    memcpy(&certSize,   hdr + 0x08, sizeof(u32));
+    memcpy(&certSize, hdr + 0x08, sizeof(u32));
     memcpy(&ticketSize, hdr + 0x0C, sizeof(u32));
-    memcpy(&tmdSize,    hdr + 0x10, sizeof(u32));
+    memcpy(&tmdSize, hdr + 0x10, sizeof(u32));
 
     if (headerSize < 0x20 || tmdSize < 0x194) {
         fclose(f);
@@ -703,7 +712,7 @@ void applyActiveSlotOrderIndices(std::vector<GameItem>& games) {
 
                                     if ((tid >> 32) == 0x00040000ULL && installOrderMap.count(tid)) {
                                         u32 w1 = 0, w2 = 0, w3 = 0, w4 = 0;
-                                        memcpy(&w1, buf.data() + offset + 8,  sizeof(u32));
+                                        memcpy(&w1, buf.data() + offset + 8, sizeof(u32));
                                         memcpy(&w2, buf.data() + offset + 12, sizeof(u32));
                                         memcpy(&w3, buf.data() + offset + 16, sizeof(u32));
                                         memcpy(&w4, buf.data() + offset + 20, sizeof(u32));
@@ -766,14 +775,14 @@ void applyActiveSlotOrderIndices(std::vector<GameItem>& games) {
     for (size_t i = 0; i < games.size(); ++i) {
         u64 tid = games[i].titleId;
         games[i].installIndex = installOrderMap.count(tid) ? installOrderMap[tid] : (int)(100000 + i);
-        games[i].recentIndex  = recentRankMap.count(tid)   ? recentRankMap[tid]   : (int)(100000 + i);
+        games[i].recentIndex = recentRankMap.count(tid) ? recentRankMap[tid] : (int)(100000 + i);
     }
 }
 //5
 std::vector<GameItem> scanSlotGamesWithCache(const std::string& slotName,
-                                             const std::string& currentSlot,
-                                             std::unordered_map<std::string, std::string>& cacheMap,
-                                             std::unordered_map<std::string, std::vector<u16>>& iconMap) {
+    const std::string& currentSlot,
+    std::unordered_map<std::string, std::string>& cacheMap,
+    std::unordered_map<std::string, std::vector<u16>>& iconMap) {
     std::vector<GameItem> games;
     std::string slotRoot = getSlotRootPath(slotName, currentSlot);
     std::string idSubpath = findId0Id1Subpath(slotRoot);
@@ -783,7 +792,7 @@ std::vector<GameItem> scanSlotGamesWithCache(const std::string& slotName,
     auto appIds = listHex8Subdirs(baseTitleDir + "/00040000");
     if (appIds.empty()) return games;
     auto updateIds = listHex8Subdirs(baseTitleDir + "/0004000e");
-    auto dlcIds    = listHex8Subdirs(baseTitleDir + "/0004008c");
+    auto dlcIds = listHex8Subdirs(baseTitleDir + "/0004008c");
 
     u64 selfTid = 0;
     APT_GetProgramID(&selfTid);
@@ -805,15 +814,15 @@ std::vector<GameItem> scanSlotGamesWithCache(const std::string& slotName,
         if (titleId == selfTid || titleId == 0x0004000000F3DB50ULL) continue;
 
         GameItem item;
-        item.slotName     = slotName;
-        item.fullTitleId  = fullIdStr;
-        item.lowTitleId   = lowId;
-        item.titleId      = titleId;
-        item.recentIndex  = idx;
+        item.slotName = slotName;
+        item.fullTitleId = fullIdStr;
+        item.lowTitleId = lowId;
+        item.titleId = titleId;
+        item.recentIndex = idx;
         item.installIndex = idx;
-        item.hasUpdate    = (updateIds.count(lowId) > 0);
-        item.hasDlc       = (dlcIds.count(lowId) > 0);
-        item.hasIcon      = false;
+        item.hasUpdate = (updateIds.count(lowId) > 0);
+        item.hasDlc = (dlcIds.count(lowId) > 0);
+        item.hasIcon = false;
         memset(item.smallIcon, 0, sizeof(item.smallIcon));
 
         bool hasCachedName = (cacheMap.count(fullIdStr) > 0);
@@ -859,7 +868,8 @@ std::vector<GameItem> scanSlotGamesWithCache(const std::string& slotName,
     if (isActiveSlot) {
         applyActiveSlotOrderIndices(games);
         sortGameItems(games, SORT_RECENT);
-    } else {
+    }
+    else {
         sortGameItems(games, SORT_NAME);
     }
     return games;
@@ -867,16 +877,16 @@ std::vector<GameItem> scanSlotGamesWithCache(const std::string& slotName,
 
 std::vector<GameItem> scanSlotGames(const std::string& slotName, const std::string& currentSlot) {
     auto cacheMap = loadTitleCacheMap();
-    auto iconMap  = loadAllCachedIcons();
+    auto iconMap = loadAllCachedIcons();
     return scanSlotGamesWithCache(slotName, currentSlot, cacheMap, iconMap);
 }
 
 std::vector<GameItem> searchAllSlotsGames(const std::vector<SlotItem>& slots,
-                                          const std::string& currentSlot,
-                                          const std::string& keyword) {
+    const std::string& currentSlot,
+    const std::string& keyword) {
     std::vector<GameItem> matches;
     auto cacheMap = loadTitleCacheMap();
-    auto iconMap  = loadAllCachedIcons();
+    auto iconMap = loadAllCachedIcons();
 
     for (const auto& slot : slots) {
         if (!slot.exists && slot.folderName != currentSlot) continue;
@@ -893,7 +903,7 @@ std::vector<GameItem> searchAllSlotsGames(const std::vector<SlotItem>& slots,
     std::sort(matches.begin(), matches.end(), [](const GameItem& a, const GameItem& b) {
         if (a.displayName != b.displayName) return a.displayName < b.displayName;
         return a.slotName < b.slotName;
-    });
+        });
     return matches;
 }
 
@@ -914,7 +924,8 @@ std::string readCurrentSlot() {
         if (key == "FOLDER_SLOT" && !val.empty()) {
             current = isdigit((unsigned char)val[0]) ? ("Slot" + val) : val;
             break;
-        } else if ((key == "CURRENT_SLOT" || key == "Slot") && !val.empty()) {
+        }
+        else if ((key == "CURRENT_SLOT" || key == "Slot") && !val.empty()) {
             current = val;
             break;
         }
@@ -931,7 +942,8 @@ void writeCurrentSlot(const std::string& slotName) {
     if (slotName.rfind("Slot", 0) == 0 && slotName.size() > 4) {
         std::string numPart = slotName.substr(4);
         fprintf(f, "[3DSBANK]\nFOLDER_SLOT = %s\n", numPart.c_str());
-    } else {
+    }
+    else {
         fprintf(f, "[3DSBANK]\nFOLDER_SLOT = %s\n", slotName.c_str());
     }
     fclose(f);
@@ -940,7 +952,7 @@ void writeCurrentSlot(const std::string& slotName) {
 std::vector<SlotItem> getSlots(const std::string& currentSlot) {
     std::vector<SlotItem> list;
     ensureDir(BANK_ROOT);
-    list.push_back({currentSlot, true});
+    list.push_back({ currentSlot, true });
 
     DIR* dir = opendir(BANK_ROOT);
     if (dir) {
@@ -950,7 +962,7 @@ std::vector<SlotItem> getSlots(const std::string& currentSlot) {
             std::string name = ent->d_name;
             std::string fullPath = std::string(BANK_ROOT) + "/" + name;
             if (dirExists(fullPath.c_str()) && name != currentSlot) {
-                list.push_back({name, true});
+                list.push_back({ name, true });
             }
         }
         closedir(dir);
@@ -962,12 +974,12 @@ std::vector<SlotItem> getSlots(const std::string& currentSlot) {
         for (const auto& item : list) {
             if (item.folderName == defaultName) { found = true; break; }
         }
-        if (!found) list.push_back({defaultName, false});
+        if (!found) list.push_back({ defaultName, false });
     }
 
     std::sort(list.begin(), list.end(), [](const SlotItem& a, const SlotItem& b) {
         return a.folderName < b.folderName;
-    });
+        });
     return list;
 }
 
@@ -980,9 +992,21 @@ bool switchSlot(const std::string& currentSlot, const std::string& targetSlot, s
     std::string backupPath = std::string(BANK_ROOT) + "/" + currentSlot;
     std::string targetPath = std::string(BANK_ROOT) + "/" + targetSlot;
 
-    if (dirExists(N3DS_DIR) && dirExists(backupPath.c_str())) {
+    if (dirExists(N3DS_DIR) && !findId0Id1Subpath(backupPath).empty()) {
         errMsg = "Conflict: " + currentSlot + " exists!";
         return false;
+    }
+
+    // 若 backupPath 目录已存在（例如仅有 pending_cias.txt），先暂存其队列文件
+    std::string savedQueueContent;
+    std::string backupQueueFile = getSlotQueueFilePath(currentSlot);
+    FILE* qf = fopen(backupQueueFile.c_str(), "r");
+    if (qf) {
+        char line[256];
+        while (fgets(line, sizeof(line), qf)) savedQueueContent += line;
+        fclose(qf);
+        unlink(backupQueueFile.c_str());
+        rmdir(backupPath.c_str());
     }
 
     if (dirExists(N3DS_DIR)) {
@@ -991,18 +1015,52 @@ bool switchSlot(const std::string& currentSlot, const std::string& targetSlot, s
             return false;
         }
     }
+
+    if (!savedQueueContent.empty()) {
+        ensureDir(backupPath.c_str());
+        FILE* wf = fopen(backupQueueFile.c_str(), "w");
+        if (wf) {
+            fputs(savedQueueContent.c_str(), wf);
+            fclose(wf);
+        }
+    }
+
+    // 切换目标槽位前，同样先保留其待安装队列文件
+    std::string targetQueueContent;
+    std::string targetQueueFile = getSlotQueueFilePath(targetSlot);
+    FILE* tqf = fopen(targetQueueFile.c_str(), "r");
+    if (tqf) {
+        char line[256];
+        while (fgets(line, sizeof(line), tqf)) targetQueueContent += line;
+        fclose(tqf);
+        unlink(targetQueueFile.c_str());
+        rmdir(targetPath.c_str());
+    }
+
     if (dirExists(targetPath.c_str())) {
         if (rename(targetPath.c_str(), N3DS_DIR) != 0) {
             rename(backupPath.c_str(), N3DS_DIR);
             errMsg = "Move failed -> N3DS";
             return false;
         }
-    } else {
+    }
+    else {
         ensureDir(N3DS_DIR);
     }
+
+    if (!targetQueueContent.empty()) {
+        ensureDir(targetPath.c_str());
+        FILE* twf = fopen(targetQueueFile.c_str(), "w");
+        if (twf) {
+            fputs(targetQueueContent.c_str(), twf);
+            fclose(twf);
+        }
+    }
+
     writeCurrentSlot(targetSlot);
     return true;
 }
+
 //6
 bool launchTitle(u64 titleId, std::string& msg) {
     u8 param[0x300];
@@ -1052,7 +1110,8 @@ bool cleanDirExceptLocale(const std::string& dirPath, bool keepLocale) {
         if (stat(fullPath.c_str(), &st) == 0 && S_ISDIR(st.st_mode)) {
             cleanDirExceptLocale(fullPath, false);
             rmdir(fullPath.c_str());
-        } else {
+        }
+        else {
             unlink(fullPath.c_str());
         }
     }
@@ -1101,7 +1160,7 @@ bool deleteTitleOptions(u64 titleId, int mode, std::string& msg) {
     if (mode == 0) {
         u64 lowId = titleId & 0x00000000FFFFFFFFULL;
         u64 updateTid = 0x0004000E00000000ULL | lowId;
-        u64 dlcTid    = 0x0004008C00000000ULL | lowId;
+        u64 dlcTid = 0x0004008C00000000ULL | lowId;
 
         AM_DeleteTitle(MEDIATYPE_SD, updateTid);
         AM_DeleteTicket(updateTid);
@@ -1112,7 +1171,8 @@ bool deleteTitleOptions(u64 titleId, int mode, std::string& msg) {
         cleanLumaTitleDir(titleId);
 
         msg = "Deleted Game, Upd, DLC & Luma!";
-    } else {
+    }
+    else {
         msg = "Deleted Game & Ticket!";
     }
     return true;
@@ -1165,9 +1225,9 @@ std::string getSlotQueueFilePath(const std::string& slotName) {
 }
 
 int queueCiaForInstalledSlots(const GameItem& game,
-                              const std::vector<SlotItem>& slots,
-                              const std::string& currentSlot,
-                              std::string& statusOut) {
+    const std::vector<SlotItem>& slots,
+    const std::string& currentSlot,
+    std::string& statusOut) {
     std::string ciaPath = findCiaFileForTitle(game.titleId);
     if (ciaPath.empty()) {
         statusOut = "Put .cia in /3DSBank/cias/ first!";
@@ -1218,14 +1278,16 @@ int queueCiaForInstalledSlots(const GameItem& game,
                 fclose(wf);
                 queuedCount++;
             }
-        } else {
+        }
+        else {
             queuedCount++;
         }
     }
 
     if (installedSlotsCount == 0) {
         statusOut = "Not installed in other slots.";
-    } else {
+    }
+    else {
         char buf[64];
         snprintf(buf, sizeof(buf), "Queued for %d/%d slot(s)!", queuedCount, installedSlotsCount);
         statusOut = std::string(buf);
@@ -1279,7 +1341,7 @@ bool installSingleCiaFile(const std::string& ciaPath, const std::string& label, 
                     drawMedText(fb, 20, 70, titleBuf, COL_CYAN);
                     drawMedText(fb, 20, 100, label, COL_YELLOW, 380);
 
-                    drawRect(fb, 20, 135, 360, 16, {45, 55, 75});
+                    drawRect(fb, 20, 135, 360, 16, { 45, 55, 75 });
                     int fillW = (356 * pct) / 100;
                     if (fillW > 0) drawRect(fb, 22, 137, fillW, 12, COL_GREEN);
 
@@ -1303,7 +1365,8 @@ bool installSingleCiaFile(const std::string& ciaPath, const std::string& label, 
     if (ok) {
         res = AM_FinishCiaInstall(ciaHandle);
         if (R_FAILED(res)) ok = false;
-    } else {
+    }
+    else {
         AM_CancelCIAInstall(ciaHandle);
     }
     return ok;
@@ -1332,29 +1395,31 @@ std::string processPendingCiaQueue(const std::string& currentSlot) {
     int total = (int)pendingList.size();
 
     for (int i = 0; i < total; ++i) {
-const std::string& path = pendingList[i];
-size_t slash = path.find_last_of('/');
-std::string fname = (slash != std::string::npos) ? path.substr(slash + 1) : path;
-if (installSingleCiaFile(path, fname, i + 1, total)) {
-okCount++;
-} else {
-failedList.push_back(path);
-}
-}
-if (failedList.empty()) {
-unlink(queueFile.c_str());
-} else {
-FILE* wf = fopen(queueFile.c_str(), "w");
-if (wf) {
-for (const auto& fpath : failedList) {
-fprintf(wf, "%s\n", fpath.c_str());
-}
-fclose(wf);
-}
-}
-char resBuf[64];
-snprintf(resBuf, sizeof(resBuf), "Auto-installed %d/%d CIA(s)!", okCount, total);
-return std::string(resBuf);
+        const std::string& path = pendingList[i];
+        size_t slash = path.find_last_of('/');
+        std::string fname = (slash != std::string::npos) ? path.substr(slash + 1) : path;
+        if (installSingleCiaFile(path, fname, i + 1, total)) {
+            okCount++;
+        }
+        else {
+            failedList.push_back(path);
+        }
+    }
+    if (failedList.empty()) {
+        unlink(queueFile.c_str());
+    }
+    else {
+        FILE* wf = fopen(queueFile.c_str(), "w");
+        if (wf) {
+            for (const auto& fpath : failedList) {
+                fprintf(wf, "%s\n", fpath.c_str());
+            }
+            fclose(wf);
+        }
+    }
+    char resBuf[64];
+    snprintf(resBuf, sizeof(resBuf), "Auto-installed %d/%d CIA(s)!", okCount, total);
+    return std::string(resBuf);
 }
 //7
 void renderMainUI(const std::vector<SlotItem>& slots, int cursor, const std::string& currentSlot, const std::string& statusMsg) {
@@ -1371,7 +1436,7 @@ void renderMainUI(const std::vector<SlotItem>& slots, int cursor, const std::str
     int rowY = 30;
     for (int i = startIdx; i < endIdx; ++i) {
         bool isSelected = (i == cursor);
-        bool isCurrent  = (slots[i].folderName == currentSlot);
+        bool isCurrent = (slots[i].folderName == currentSlot);
 
         if (isSelected) {
             drawRect(fb, 8, rowY - 1, 384, 24, COL_SEL_BG);
@@ -1382,9 +1447,11 @@ void renderMainUI(const std::vector<SlotItem>& slots, int cursor, const std::str
 
         if (isCurrent) {
             drawMedText(fb, 260, rowY + 4, "[ACTIVE]", COL_GREEN);
-        } else if (slots[i].exists) {
+        }
+        else if (slots[i].exists) {
             drawMedText(fb, 260, rowY + 4, "[READY]", COL_CYAN);
-        } else {
+        }
+        else {
             drawMedText(fb, 260, rowY + 4, "[NEW]", COL_GRAY);
         }
         rowY += 27;
@@ -1393,7 +1460,8 @@ void renderMainUI(const std::vector<SlotItem>& slots, int cursor, const std::str
     drawRect(fb, 8, 195, 384, 1, COL_GRAY);
     if (!statusMsg.empty()) {
         drawMedText(fb, 10, 201, statusMsg, COL_GREEN);
-    } else {
+    }
+    else {
         drawMedText(fb, 10, 201, "[SELECT]Search All Games", COL_CYAN);
     }
     drawMedText(fb, 10, 221, "[A]Switch [X]Games [Y]New [START]Exit", COL_WHITE);
@@ -1403,13 +1471,13 @@ void renderMainUI(const std::vector<SlotItem>& slots, int cursor, const std::str
 }
 
 void renderGamesUI(const std::string& headerTitle,
-                   const std::vector<GameItem>& games,
-                   int gameCursor,
-                   bool isSearchMode,
-                   bool isActiveSlot,
-                   SortMode sortMode,
-                   bool confirmDelete,
-                   const std::string& statusMsg) {
+    const std::vector<GameItem>& games,
+    int gameCursor,
+    bool isSearchMode,
+    bool isActiveSlot,
+    SortMode sortMode,
+    bool confirmDelete,
+    const std::string& statusMsg) {
     u8* fb = gfxGetFramebuffer(GFX_TOP, GFX_LEFT, nullptr, nullptr);
     clearScreen(fb, COL_BG);
 
@@ -1421,22 +1489,24 @@ void renderGamesUI(const std::string& headerTitle,
         else if (sortMode == SORT_INSTALL) sortLabel = "Install";
 
         snprintf(headerBuf, sizeof(headerBuf), "%s (%d/%d) [%s]",
-                 headerTitle.c_str(),
-                 games.empty() ? 0 : gameCursor + 1,
-                 (int)games.size(),
-                 sortLabel);
-    } else {
+            headerTitle.c_str(),
+            games.empty() ? 0 : gameCursor + 1,
+            (int)games.size(),
+            sortLabel);
+    }
+    else {
         snprintf(headerBuf, sizeof(headerBuf), "%s (%d/%d)",
-                 headerTitle.c_str(),
-                 games.empty() ? 0 : gameCursor + 1,
-                 (int)games.size());
+            headerTitle.c_str(),
+            games.empty() ? 0 : gameCursor + 1,
+            (int)games.size());
     }
     drawMedText(fb, 10, 4, headerBuf, COL_CYAN, 390);
     drawRect(fb, 8, 23, 384, 1, COL_GRAY);
 
     if (games.empty()) {
         drawMedText(fb, 20, 95, isSearchMode ? "No matching games found." : "No games in this slot.", COL_GRAY);
-    } else {
+    }
+    else {
         int maxVisible = 6;
         int startIdx = (gameCursor >= maxVisible) ? (gameCursor - maxVisible + 1) : 0;
         int endIdx = std::min((int)games.size(), startIdx + maxVisible);
@@ -1455,7 +1525,8 @@ void renderGamesUI(const std::string& headerTitle,
                 std::string slotTag = "[" + games[i].slotName + "]";
                 drawMedText(fb, 54, rowY + 6, games[i].displayName, isSelected ? COL_YELLOW : COL_WHITE, 304);
                 drawMedText(fb, 308, rowY + 6, slotTag, COL_GREEN, 390);
-            } else {
+            }
+            else {
                 const std::string& mainLabel = (isActiveSlot && sortMode == SORT_TID)
                     ? games[i].fullTitleId
                     : games[i].displayName;
@@ -1479,7 +1550,8 @@ void renderGamesUI(const std::string& headerTitle,
             drawMedText(fb, 326, 201, extra, COL_GREEN, 390);
         }
         drawMedText(fb, 10, 221, "[X]All [Y]Title & Ticket [A]Title [B]Cancel", COL_RED, 390);
-    } else {
+    }
+    else {
         if (!games.empty()) {
             std::string extra;
             if (games[gameCursor].hasUpdate) extra += "+U";
@@ -1488,7 +1560,8 @@ void renderGamesUI(const std::string& headerTitle,
             std::string subInfo;
             if (isActiveSlot && !isSearchMode && sortMode == SORT_TID) {
                 subInfo = "Name:" + games[gameCursor].displayName;
-            } else {
+            }
+            else {
                 subInfo = "ID:" + games[gameCursor].fullTitleId;
                 if (isSearchMode) {
                     subInfo += "  Slot:" + games[gameCursor].slotName;
@@ -1504,11 +1577,14 @@ void renderGamesUI(const std::string& headerTitle,
 
         if (!statusMsg.empty()) {
             drawMedText(fb, 10, 221, statusMsg, COL_GREEN, 390);
-        } else if (isSearchMode) {
+        }
+        else if (isSearchMode) {
             drawMedText(fb, 10, 221, "[A]Locate Slot [Y]Search [B]Back", COL_WHITE);
-        } else if (isActiveSlot) {
+        }
+        else if (isActiveSlot) {
             drawMedText(fb, 10, 221, "[A]Run [X]Del [Y]Queue [L]Sort [B]Back", COL_WHITE, 390);
-        } else {
+        }
+        else {
             drawMedText(fb, 10, 221, "[Up/Down]Select [</>]Page [B]Back", COL_WHITE);
         }
     }
@@ -1571,17 +1647,20 @@ int main(int argc, char* argv[]) {
                 slotCursor = (slotCursor - 1 + (int)slots.size()) % (int)slots.size();
                 statusMsg.clear();
                 renderMainUI(slots, slotCursor, currentSlot, statusMsg);
-            } else if (kDown & KEY_DOWN) {
+            }
+            else if (kDown & KEY_DOWN) {
                 slotCursor = (slotCursor + 1) % (int)slots.size();
                 statusMsg.clear();
                 renderMainUI(slots, slotCursor, currentSlot, statusMsg);
-            } else if (kDown & KEY_Y) {
+            }
+            else if (kDown & KEY_Y) {
                 std::string newName = "Slot" + std::to_string(slots.size());
-                slots.push_back({newName, false});
+                slots.push_back({ newName, false });
                 slotCursor = (int)slots.size() - 1;
                 statusMsg = "Added " + newName;
                 renderMainUI(slots, slotCursor, currentSlot, statusMsg);
-            } else if (kDown & KEY_X) {
+            }
+            else if (kDown & KEY_X) {
                 inspectSlot = slots[slotCursor].folderName;
                 statusMsg = "Loading " + inspectSlot + ", please wait...";
                 renderMainUI(slots, slotCursor, currentSlot, statusMsg);
@@ -1595,7 +1674,8 @@ int main(int argc, char* argv[]) {
                 gameStatusMsg.clear();
                 screen = SCREEN_GAMES;
                 renderGamesUI(inspectSlot, slotGames, gameCursor, false, inspectSlot == currentSlot, activeSortMode, confirmDelete, gameStatusMsg);
-            } else if (kDown & KEY_SELECT) {
+            }
+            else if (kDown & KEY_SELECT) {
                 if (promptSearchKeyword(searchKeyword)) {
                     statusMsg = "Searching all slots, please wait...";
                     renderMainUI(slots, slotCursor, currentSlot, statusMsg);
@@ -1609,10 +1689,12 @@ int main(int argc, char* argv[]) {
                     screen = SCREEN_SEARCH;
                     std::string title = searchKeyword.empty() ? "All Games" : ("Find: " + searchKeyword);
                     renderGamesUI(title, slotGames, gameCursor, true, false, SORT_NAME, false, gameStatusMsg);
-                } else {
+                }
+                else {
                     renderMainUI(slots, slotCursor, currentSlot, statusMsg);
                 }
-            } else if (kDown & KEY_A) {
+            }
+            else if (kDown & KEY_A) {
                 std::string target = slots[slotCursor].folderName;
                 if (switchSlot(currentSlot, target, statusMsg)) {
                     u8* fb = gfxGetFramebuffer(GFX_TOP, GFX_LEFT, nullptr, nullptr);
@@ -1624,15 +1706,18 @@ int main(int argc, char* argv[]) {
                     svcSleepThread(500000000ULL);
                     if (R_SUCCEEDED(nsRes)) {
                         NS_RebootSystem();
-                    } else {
+                    }
+                    else {
                         APT_HardwareResetAsync();
                     }
                     break;
-                } else {
+                }
+                else {
                     renderMainUI(slots, slotCursor, currentSlot, statusMsg);
                 }
             }
-        } else if (screen == SCREEN_GAMES) {
+        }
+        else if (screen == SCREEN_GAMES) {
             bool isActiveSlot = (inspectSlot == currentSlot);
 
             if (confirmDelete && isActiveSlot) {
@@ -1647,35 +1732,42 @@ int main(int argc, char* argv[]) {
                     }
                     confirmDelete = false;
                     renderGamesUI(inspectSlot, slotGames, gameCursor, false, isActiveSlot, activeSortMode, confirmDelete, gameStatusMsg);
-                } else if (kDown & KEY_B) {
+                }
+                else if (kDown & KEY_B) {
                     confirmDelete = false;
                     gameStatusMsg = "Canceled.";
                     renderGamesUI(inspectSlot, slotGames, gameCursor, false, isActiveSlot, activeSortMode, confirmDelete, gameStatusMsg);
                 }
-            } else {
+            }
+            else {
                 if (kDown & KEY_B) {
                     statusMsg.clear();
                     gameStatusMsg.clear();
                     confirmDelete = false;
                     screen = SCREEN_SLOTS;
                     renderMainUI(slots, slotCursor, currentSlot, statusMsg);
-                } else if ((kDown & KEY_UP) && !slotGames.empty()) {
+                }
+                else if ((kDown & KEY_UP) && !slotGames.empty()) {
                     gameCursor = (gameCursor - 1 + (int)slotGames.size()) % (int)slotGames.size();
                     gameStatusMsg.clear();
                     renderGamesUI(inspectSlot, slotGames, gameCursor, false, isActiveSlot, activeSortMode, confirmDelete, gameStatusMsg);
-                } else if ((kDown & KEY_DOWN) && !slotGames.empty()) {
+                }
+                else if ((kDown & KEY_DOWN) && !slotGames.empty()) {
                     gameCursor = (gameCursor + 1) % (int)slotGames.size();
                     gameStatusMsg.clear();
                     renderGamesUI(inspectSlot, slotGames, gameCursor, false, isActiveSlot, activeSortMode, confirmDelete, gameStatusMsg);
-                } else if ((kDown & KEY_LEFT) && !slotGames.empty()) {
+                }
+                else if ((kDown & KEY_LEFT) && !slotGames.empty()) {
                     gameCursor = std::max(0, gameCursor - 6);
                     gameStatusMsg.clear();
                     renderGamesUI(inspectSlot, slotGames, gameCursor, false, isActiveSlot, activeSortMode, confirmDelete, gameStatusMsg);
-                } else if ((kDown & KEY_RIGHT) && !slotGames.empty()) {
+                }
+                else if ((kDown & KEY_RIGHT) && !slotGames.empty()) {
                     gameCursor = std::min((int)slotGames.size() - 1, gameCursor + 6);
                     gameStatusMsg.clear();
                     renderGamesUI(inspectSlot, slotGames, gameCursor, false, isActiveSlot, activeSortMode, confirmDelete, gameStatusMsg);
-                } else if (isActiveSlot && (kDown & KEY_L) && !slotGames.empty()) {
+                }
+                else if (isActiveSlot && (kDown & KEY_L) && !slotGames.empty()) {
                     activeSortMode = (SortMode)(((int)activeSortMode + 1) % 4);
                     sortGameItems(slotGames, activeSortMode);
                     gameCursor = 0;
@@ -1684,7 +1776,8 @@ int main(int argc, char* argv[]) {
                     else if (activeSortMode == SORT_TID) gameStatusMsg = "Sorted by Title ID.";
                     else gameStatusMsg = "Sorted by Install Time.";
                     renderGamesUI(inspectSlot, slotGames, gameCursor, false, isActiveSlot, activeSortMode, confirmDelete, gameStatusMsg);
-                } else if (isActiveSlot && (kDown & KEY_A) && !slotGames.empty()) {
+                }
+                else if (isActiveSlot && (kDown & KEY_A) && !slotGames.empty()) {
                     gameStatusMsg = "Launching...";
                     renderGamesUI(inspectSlot, slotGames, gameCursor, false, isActiveSlot, activeSortMode, confirmDelete, gameStatusMsg);
                     gspWaitForVBlank();
@@ -1703,62 +1796,73 @@ int main(int argc, char* argv[]) {
                             gspWaitForVBlank();
                         }
                         break;
-                    } else {
+                    }
+                    else {
                         amRes = amInit();
                         nsRes = nsInit();
                         renderGamesUI(inspectSlot, slotGames, gameCursor, false, isActiveSlot, activeSortMode, confirmDelete, gameStatusMsg);
                     }
-                } else if (isActiveSlot && (kDown & KEY_X) && !slotGames.empty()) {
+                }
+                else if (isActiveSlot && (kDown & KEY_X) && !slotGames.empty()) {
                     confirmDelete = true;
                     gameStatusMsg.clear();
                     renderGamesUI(inspectSlot, slotGames, gameCursor, false, isActiveSlot, activeSortMode, confirmDelete, gameStatusMsg);
-                } else if (isActiveSlot && (kDown & KEY_Y) && !slotGames.empty()) {
-                    syncGameBodyToOtherSlots(slotGames[gameCursor], slots, currentSlot, gameStatusMsg);
+                }
+                else if (isActiveSlot && (kDown & KEY_Y) && !slotGames.empty()) {
+                    queueCiaForInstalledSlots(slotGames[gameCursor], slots, currentSlot, gameStatusMsg);
                     renderGamesUI(inspectSlot, slotGames, gameCursor, false, isActiveSlot, activeSortMode, confirmDelete, gameStatusMsg);
                 }
+
             }
-        } else if (screen == SCREEN_SEARCH) {
+        }
+        else if (screen == SCREEN_SEARCH) {
             std::string title = searchKeyword.empty() ? "All Games" : ("Find: " + searchKeyword);
             if (kDown & KEY_B) {
                 statusMsg.clear();
                 screen = SCREEN_SLOTS;
                 renderMainUI(slots, slotCursor, currentSlot, statusMsg);
-            } else if (kDown & KEY_Y) {
+            }
+            else if (kDown & KEY_Y) {
                 if (promptSearchKeyword(searchKeyword)) {
                     slotGames = searchAllSlotsGames(slots, currentSlot, searchKeyword);
                     gameCursor = 0;
                     title = searchKeyword.empty() ? "All Games" : ("Find: " + searchKeyword);
                 }
-renderGamesUI(title, slotGames, gameCursor, true, false, SORT_NAME, false, "");
-} else if ((kDown & KEY_UP) && !slotGames.empty()) {
-gameCursor = (gameCursor - 1 + (int)slotGames.size()) % (int)slotGames.size();
-renderGamesUI(title, slotGames, gameCursor, true, false, SORT_NAME, false, "");
-} else if ((kDown & KEY_DOWN) && !slotGames.empty()) {
-gameCursor = (gameCursor + 1) % (int)slotGames.size();
-renderGamesUI(title, slotGames, gameCursor, true, false, SORT_NAME, false, "");
-} else if ((kDown & KEY_LEFT) && !slotGames.empty()) {
-gameCursor = std::max(0, gameCursor - 6);
-renderGamesUI(title, slotGames, gameCursor, true, false, SORT_NAME, false, "");
-} else if ((kDown & KEY_RIGHT) && !slotGames.empty()) {
-gameCursor = std::min((int)slotGames.size() - 1, gameCursor + 6);
-renderGamesUI(title, slotGames, gameCursor, true, false, SORT_NAME, false, "");
-} else if ((kDown & KEY_A) && !slotGames.empty()) {
-std::string foundSlot = slotGames[gameCursor].slotName;
-for (size_t i = 0; i < slots.size(); ++i) {
-if (slots[i].folderName == foundSlot) {
-slotCursor = (int)i;
-break;
-}
-}
-statusMsg = "Located in " + foundSlot + " (Press A to switch)";
-screen = SCREEN_SLOTS;
-renderMainUI(slots, slotCursor, currentSlot, statusMsg);
-}
-}
-gspWaitForVBlank();
-}
-if (R_SUCCEEDED(amRes)) amExit();
-if (R_SUCCEEDED(nsRes)) nsExit();
-gfxExit();
-return 0;
+                renderGamesUI(title, slotGames, gameCursor, true, false, SORT_NAME, false, "");
+            }
+            else if ((kDown & KEY_UP) && !slotGames.empty()) {
+                gameCursor = (gameCursor - 1 + (int)slotGames.size()) % (int)slotGames.size();
+                renderGamesUI(title, slotGames, gameCursor, true, false, SORT_NAME, false, "");
+            }
+            else if ((kDown & KEY_DOWN) && !slotGames.empty()) {
+                gameCursor = (gameCursor + 1) % (int)slotGames.size();
+                renderGamesUI(title, slotGames, gameCursor, true, false, SORT_NAME, false, "");
+            }
+            else if ((kDown & KEY_LEFT) && !slotGames.empty()) {
+                gameCursor = std::max(0, gameCursor - 6);
+                renderGamesUI(title, slotGames, gameCursor, true, false, SORT_NAME, false, "");
+            }
+            else if ((kDown & KEY_RIGHT) && !slotGames.empty()) {
+                gameCursor = std::min((int)slotGames.size() - 1, gameCursor + 6);
+                renderGamesUI(title, slotGames, gameCursor, true, false, SORT_NAME, false, "");
+            }
+            else if ((kDown & KEY_A) && !slotGames.empty()) {
+                std::string foundSlot = slotGames[gameCursor].slotName;
+                for (size_t i = 0; i < slots.size(); ++i) {
+                    if (slots[i].folderName == foundSlot) {
+                        slotCursor = (int)i;
+                        break;
+                    }
+                }
+                statusMsg = "Located in " + foundSlot + " (Press A to switch)";
+                screen = SCREEN_SLOTS;
+                renderMainUI(slots, slotCursor, currentSlot, statusMsg);
+            }
+        }
+        gspWaitForVBlank();
+    }
+    if (R_SUCCEEDED(amRes)) amExit();
+    if (R_SUCCEEDED(nsRes)) nsExit();
+    gfxExit();
+    return 0;
 }
