@@ -1430,6 +1430,7 @@ int main(int argc, char* argv[]) {
                 statusMsg = "Added " + newName;
                 renderMainUI(slots, slotCursor, currentSlot, statusMsg);
             } else if (kDown & KEY_X) {
+                statusMsg = "Caching names, please wait...";
                 inspectSlot = slots[slotCursor].folderName;
                 slotGames = scanSlotGames(inspectSlot, currentSlot);
                 gameCursor = 0;
