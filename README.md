@@ -12,7 +12,7 @@ A fast, native 3DS mode Nintendo 3DS folder switcher & multi-slot game manager (
 - **Instant Startup & Switching (< 0.2s)**: Runs natively in 3DS ARM11 mode via `libctru` / `FSUSER`, completely eliminating the long FAT table scan delay caused by DSi-mode `libfat` whenever files are added or removed on large SD cards (64GB / 128GB+).
 - **100% Compatible with Original 3DSBank**: Directly reads and writes `sdmc:/3DSBank/3DSBank.ini` (`FOLDER_SLOT = X`) and manages `sdmc:/3DSBank/Slot0` ~ `Slot4` (plus any custom-named slot folders).
 - **Per-Slot Game Viewer & Active Slot Manager (`[X]`)**:
-  - Inspect installed titles inside any slot with 24x24 game icons, native Simplified/Traditional Chinese, Japanese, and English titles (rendered via the 3DS shared system font), Title IDs, and `+U` (Update) / `+D` (DLC) badges.
+  - Inspect installed titles inside any slot with 24x24 game icons, native Simplified/Traditional Chinese, Japanese, and English titles (rendered via the 3DS shared system font), full-width title display, and Title IDs + `+U` (Update) / `+D` (DLC) badges shown cleanly on the right side of the bottom info bar (including in delete confirmation).
   - **4 Sorting Modes (`[L]`)**: In the active slot, cycle between **Recent** (by last played time from system activity log), **Name** (alphabetical), **ID** (displays 16-digit Title IDs in the list), and **Install** (by installation order, newest first).
   - **Direct Game Launch (`[A]`)**: Launch any installed title directly from the active slot list.
   - **Flexible Uninstallation (`[X]`)**: Choose between deleting everything (Game + Updates + DLC + Tickets + Luma files, keeping `locale.txt`), deleting the base game & ticket only (`[Y]`), or deleting only the base game title & folder while keeping the ticket and extras intact (`[A]`).
@@ -42,7 +42,7 @@ A fast, native 3DS mode Nintendo 3DS folder switcher & multi-slot game manager (
 - **A**: Launch the selected game directly.
 - **L**: Cycle sort mode (`Recent` → `Name` → `ID` → `Install`) and reset the cursor to the top.
 - **Y**: Copy and overwrite the selected game's main folder (`title/00040000/<lowId>`) into other slots where the game is already installed (skips slots without it).
-- **X**: Enter delete confirmation for the selected game:
+- **X**: Enter delete confirmation for the selected game (with `+U` / `+D` badges still visible next to the Title ID):
   - **X**: Delete **Game + Updates + DLC + Tickets + Luma files** (keeps `locale.txt`).
   - **Y**: Delete **Base Game & Ticket only** (keeps Updates/DLC/Luma).
   - **A**: Delete **Base Game Title & Folder only** (keeps Ticket, Updates, DLC, and Luma files).
@@ -69,7 +69,7 @@ A fast, native 3DS mode Nintendo 3DS folder switcher & multi-slot game manager (
 - **秒开秒切（0.2 秒内完成）**: 基于 3DS 原生 ARM11 模式（`libctru`）编写，彻底告别原版 3DSBank 因运行在 DSi 模式下、每次 SD 卡增减文件后 `libfat` 全盘重建缓存导致的漫长等待。
 - **与原版 3DSBank 100% 双向兼容**: 完全沿用 `sdmc:/3DSBank/` 目录结构及 `3DSBank.ini`（`FOLDER_SLOT = X`）配置格式，默认支持 `Slot0` ～ `Slot4` 共 5 个标准槽位，并自动识别目录下所有自定义命名的文件夹。
 - **单槽位游戏浏览与激活槽位全功能管理（`[X]` 键）**:
-  - 接入 3DS 原生系统共享字库与 24×24 游戏小图标直绘引擎，清晰展示任意槽位下已安装游戏的简中/繁中/日文/英文官方名称、16 位 Title ID 以及 `+U`（升级补丁）/ `+D`（DLC）状态标识。
+  - 接入 3DS 原生系统共享字库与 24×24 游戏小图标直绘引擎，主列表完整展示任意槽位下已安装游戏的简中/繁中/日文/英文官方名称（长标题不被挤压截断），并在底部分割线下方 `ID:` 信息栏右侧（含删除确认界面）醒目显示 16 位 Title ID 与 `+U`（升级补丁）/ `+D`（DLC）状态标识。
   - **4 种排序切换（`[L]` 键）**: 在当前激活槽位中，支持在 **Recent**（读取系统游玩记录按最后游玩时间排序）、**Name**（按游戏名称字母排序）、**ID**（按 Title ID 排序并直接显示 Title ID）与 **Install**（按安装时间倒序排列，最新安装的排在最前面）之间循环切换。
   - **直接启动游戏（`[A]` 键）**: 在激活槽位列表中选中游戏按 `A` 即可直接跳转启动，无需退回桌面。
   - **三档灵活卸载清理（`[X]` 键）**: 支持全套彻底删除（游戏本体 + 补丁 + DLC + Ticket + Luma 文件夹，保留 `locale.txt`）、仅删除游戏本体与 Ticket（`[Y]`），以及仅删除游戏 Title 与主体文件夹并保留 Ticket 及补丁/DLC（`[A]`）。
@@ -102,7 +102,7 @@ A fast, native 3DS mode Nintendo 3DS folder switcher & multi-slot game manager (
 - **A 键**: 直接运行选中的游戏。
 - **L 键**: 循环切换排序方式（`Recent` → `Name` → `ID` → `Install`），并将光标重置到第一行。
 - **Y 键**: 检查其他槽位是否已安装该游戏（存在 `title/00040000/<lowId>` 文件夹），并对已安装的槽位覆盖同步最新的游戏主体文件（未安装的槽位自动跳过）。
-- **X 键**: 进入选中游戏的删除确认状态：
+- **X 键**: 进入选中游戏的删除确认状态（底部 `ID:` 右侧仍会保留显示 `+U` / `+D` 标识）：
   - **X 键**: 删除 **游戏本体 + 更新补丁 + DLC + Ticket + Luma 文件夹**（保留 `locale.txt`）。
   - **Y 键**: **仅删除游戏本体及 Ticket**（保留更新补丁、DLC 与 Luma 配置）。
   - **A 键**: **仅删除游戏 Title 与主体文件夹**（保留 Ticket、更新补丁、DLC 与 Luma 配置）。
