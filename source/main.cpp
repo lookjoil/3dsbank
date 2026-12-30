@@ -1402,11 +1402,15 @@ int main(int argc, char* argv[]) {
                     if (kDown & KEY_Y) delMode = 1;
                     else if (kDown & KEY_A) delMode = 2;
 
+                    confirmDelete = false;
+                    gameStatusMsg = "Deleting, please wait...";
+                    renderGamesUI(inspectSlot, slotGames, gameCursor, false, isActiveSlot, activeSortMode, confirmDelete, gameStatusMsg);
+                    gspWaitForVBlank();
+
                     if (!slotGames.empty() && deleteTitleOptions(slotGames[gameCursor].titleId, delMode, gameStatusMsg)) {
                         slotGames.erase(slotGames.begin() + gameCursor);
                         if (gameCursor >= (int)slotGames.size() && gameCursor > 0) gameCursor--;
                     }
-                    confirmDelete = false;
                     renderGamesUI(inspectSlot, slotGames, gameCursor, false, isActiveSlot, activeSortMode, confirmDelete, gameStatusMsg);
                 }
                 else if (kDown & KEY_B) {
