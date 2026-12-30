@@ -1355,7 +1355,7 @@ int main(int argc, char* argv[]) {
                 statusMsg.clear();
                 gameStatusMsg.clear();
                 screen = SCREEN_GAMES;
-                renderGamesUI(inspectSlot, slotGames, gameCursor, false, inspectSlot == currentSlot, activeSortMode, confirmDelete, gameStatusMsg);
+                renderGamesUI(inspectSlot, slotGames, gameCursor, false, inspectSlot == currentSlot, currentSlot, activeSortMode, confirmDelete, gameStatusMsg);
             }
             else if (kDown & KEY_SELECT) {
                 if (promptSearchKeyword(searchKeyword)) {
@@ -1370,7 +1370,7 @@ int main(int argc, char* argv[]) {
                     gameStatusMsg.clear();
                     screen = SCREEN_SEARCH;
                     std::string title = searchKeyword.empty() ? "All Games" : ("Find: " + searchKeyword);
-                    renderGamesUI(title, slotGames, gameCursor, true, false, SORT_NAME, false, gameStatusMsg);
+                    renderGamesUI(title, slotGames, gameCursor, true, false, currentSlot, SORT_NAME, false, gameStatusMsg);
                 }
                 else {
                     renderMainUI(slots, slotCursor, currentSlot, statusMsg);
@@ -1410,19 +1410,19 @@ int main(int argc, char* argv[]) {
 
                     confirmDelete = false;
                     gameStatusMsg = "Deleting, please wait...";
-                    renderGamesUI(inspectSlot, slotGames, gameCursor, false, isActiveSlot, activeSortMode, confirmDelete, gameStatusMsg);
+                    renderGamesUI(inspectSlot, slotGames, gameCursor, false, isActiveSlot, currentSlot, activeSortMode, confirmDelete, gameStatusMsg);
                     gspWaitForVBlank();
 
                     if (!slotGames.empty() && deleteTitleOptions(slotGames[gameCursor].titleId, delMode, gameStatusMsg)) {
                         slotGames.erase(slotGames.begin() + gameCursor);
                         if (gameCursor >= (int)slotGames.size() && gameCursor > 0) gameCursor--;
                     }
-                    renderGamesUI(inspectSlot, slotGames, gameCursor, false, isActiveSlot, activeSortMode, confirmDelete, gameStatusMsg);
+                    renderGamesUI(inspectSlot, slotGames, gameCursor, false, isActiveSlot, currentSlot, activeSortMode, confirmDelete, gameStatusMsg);
                 }
                 else if (kDown & KEY_B) {
                     confirmDelete = false;
                     gameStatusMsg = "Canceled.";
-                    renderGamesUI(inspectSlot, slotGames, gameCursor, false, isActiveSlot, activeSortMode, confirmDelete, gameStatusMsg);
+                    renderGamesUI(inspectSlot, slotGames, gameCursor, false, isActiveSlot, currentSlot, activeSortMode, confirmDelete, gameStatusMsg);
                 }
             }
             else {
@@ -1436,22 +1436,22 @@ int main(int argc, char* argv[]) {
                 else if ((kDown & KEY_UP) && !slotGames.empty()) {
                     gameCursor = (gameCursor - 1 + (int)slotGames.size()) % (int)slotGames.size();
                     gameStatusMsg.clear();
-                    renderGamesUI(inspectSlot, slotGames, gameCursor, false, isActiveSlot, activeSortMode, confirmDelete, gameStatusMsg);
+                    renderGamesUI(inspectSlot, slotGames, gameCursor, false, isActiveSlot, currentSlot, activeSortMode, confirmDelete, gameStatusMsg);
                 }
                 else if ((kDown & KEY_DOWN) && !slotGames.empty()) {
                     gameCursor = (gameCursor + 1) % (int)slotGames.size();
                     gameStatusMsg.clear();
-                    renderGamesUI(inspectSlot, slotGames, gameCursor, false, isActiveSlot, activeSortMode, confirmDelete, gameStatusMsg);
+                    renderGamesUI(inspectSlot, slotGames, gameCursor, false, isActiveSlot, currentSlot, activeSortMode, confirmDelete, gameStatusMsg);
                 }
                 else if ((kDown & KEY_LEFT) && !slotGames.empty()) {
                     gameCursor = std::max(0, gameCursor - 6);
                     gameStatusMsg.clear();
-                    renderGamesUI(inspectSlot, slotGames, gameCursor, false, isActiveSlot, activeSortMode, confirmDelete, gameStatusMsg);
+                    renderGamesUI(inspectSlot, slotGames, gameCursor, false, isActiveSlot, currentSlot, activeSortMode, confirmDelete, gameStatusMsg);
                 }
                 else if ((kDown & KEY_RIGHT) && !slotGames.empty()) {
                     gameCursor = std::min((int)slotGames.size() - 1, gameCursor + 6);
                     gameStatusMsg.clear();
-                    renderGamesUI(inspectSlot, slotGames, gameCursor, false, isActiveSlot, activeSortMode, confirmDelete, gameStatusMsg);
+                    renderGamesUI(inspectSlot, slotGames, gameCursor, false, isActiveSlot, currentSlot, activeSortMode, confirmDelete, gameStatusMsg);
                 }
                 else if (isActiveSlot && (kDown & KEY_L) && !slotGames.empty()) {
                     activeSortMode = (SortMode)(((int)activeSortMode + 1) % 4);
@@ -1461,11 +1461,11 @@ int main(int argc, char* argv[]) {
                     else if (activeSortMode == SORT_NAME) gameStatusMsg = "Sorted by Name.";
                     else if (activeSortMode == SORT_TID) gameStatusMsg = "Sorted by Title ID.";
                     else gameStatusMsg = "Sorted by Install Time.";
-                    renderGamesUI(inspectSlot, slotGames, gameCursor, false, isActiveSlot, activeSortMode, confirmDelete, gameStatusMsg);
+                    renderGamesUI(inspectSlot, slotGames, gameCursor, false, isActiveSlot, currentSlot, activeSortMode, confirmDelete, gameStatusMsg);
                 }
                 else if (isActiveSlot && (kDown & KEY_A) && !slotGames.empty()) {
                     gameStatusMsg = "Launching...";
-                    renderGamesUI(inspectSlot, slotGames, gameCursor, false, isActiveSlot, activeSortMode, confirmDelete, gameStatusMsg);
+                    renderGamesUI(inspectSlot, slotGames, gameCursor, false, isActiveSlot, currentSlot, activeSortMode, confirmDelete, gameStatusMsg);
                     gspWaitForVBlank();
 
                     if (R_SUCCEEDED(amRes)) {
@@ -1486,13 +1486,13 @@ int main(int argc, char* argv[]) {
                     else {
                         amRes = amInit();
                         nsRes = nsInit();
-                        renderGamesUI(inspectSlot, slotGames, gameCursor, false, isActiveSlot, activeSortMode, confirmDelete, gameStatusMsg);
+                        renderGamesUI(inspectSlot, slotGames, gameCursor, false, isActiveSlot, currentSlot, activeSortMode, confirmDelete, gameStatusMsg);
                     }
                 }
                 else if (isActiveSlot && (kDown & KEY_X) && !slotGames.empty()) {
                     confirmDelete = true;
                     gameStatusMsg.clear();
-                    renderGamesUI(inspectSlot, slotGames, gameCursor, false, isActiveSlot, activeSortMode, confirmDelete, gameStatusMsg);
+                    renderGamesUI(inspectSlot, slotGames, gameCursor, false, isActiveSlot, currentSlot, activeSortMode, confirmDelete, gameStatusMsg);
                 }
 
             }
