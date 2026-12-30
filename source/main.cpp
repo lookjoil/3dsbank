@@ -46,6 +46,8 @@ static bool g_hasSysFont = false;
 struct SlotItem {
     std::string folderName;
     bool exists;
+    bool hasIcon;
+    u16 iconPixels[24 * 24];
 };
 
 struct GameItem {
@@ -276,6 +278,188 @@ void drawSmallIcon(u8* fb, int dstX, int dstY, const u16* iconData, bool hasIcon
         }
     }
 }
+// 轻量级 PNG 解码器（支持 8-bit 灰度/RGB/RGBA/调色板 PNG，自动缩放到 24x24 RGB565）
+#include <zlib.h>
+
+static u32 readBe32(const u8* p) {
+    return ((u32)p[0] << 24) | ((u32)p[1] << 16) | ((u32)p[2] << 8) | (u32)p[3];
+}
+
+static u8 paethPredictor(int a, int b, int c) {
+    int p = a + b - c;
+    int pa = std::abs(p - a);
+    int pb = std::abs(p - b);
+    int pc = std::abs(p - c);
+    if (pa <= pb && pa <= pc) return (u8)a;
+    if (pb <= pc) return (u8)b;
+    return (u8)c;
+}
+
+bool loadPngTo24x24Rgb565(const std::string& pngPath, u16* outRgb565) {
+    FILE* f = fopen(pngPath.c_str(), "rb");
+    if (!f) return false;
+
+    fseek(f, 0, SEEK_END);
+    long fsize = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    if (fsize < 33 || fsize > 2 * 1024 * 1024) {
+        fclose(f);
+        return false;
+    }
+
+    std::vector<u8> fileBuf((size_t)fsize);
+    if (fread(fileBuf.data(), 1, (size_t)fsize, f) != (size_t)fsize) {
+        fclose(f);
+        return false;
+    }
+    fclose(f);
+
+    static const u8 pngSig[8] = { 137, 80, 78, 71, 13, 10, 26, 10 };
+    if (memcmp(fileBuf.data(), pngSig, 8) != 0) return false;
+
+    u32 imgW = 0, imgH = 0;
+    u8 bitDepth = 0, colorType = 0, interlace = 0;
+    std::vector<u8> palette;
+    std::vector<u8> trns;
+    std::vector<u8> idatData;
+
+    size_t pos = 8;
+    while (pos + 12 <= fileBuf.size()) {
+        u32 chunkLen = readBe32(fileBuf.data() + pos);
+        const u8* chunkType = fileBuf.data() + pos + 4;
+        if (pos + 12 + (size_t)chunkLen > fileBuf.size()) break;
+        const u8* chunkData = fileBuf.data() + pos + 8;
+
+        if (memcmp(chunkType, "IHDR", 4) == 0 && chunkLen >= 13) {
+            imgW = readBe32(chunkData);
+            imgH = readBe32(chunkData + 4);
+            bitDepth = chunkData[8];
+            colorType = chunkData[9];
+            interlace = chunkData[12];
+        } else if (memcmp(chunkType, "PLTE", 4) == 0) {
+            palette.assign(chunkData, chunkData + chunkLen);
+        } else if (memcmp(chunkType, "tRNS", 4) == 0) {
+            trns.assign(chunkData, chunkData + chunkLen);
+        } else if (memcmp(chunkType, "IDAT", 4) == 0) {
+            idatData.insert(idatData.end(), chunkData, chunkData + chunkLen);
+        } else if (memcmp(chunkType, "IEND", 4) == 0) {
+            break;
+        }
+        pos += 12 + (size_t)chunkLen;
+    }
+
+    if (imgW == 0 || imgH == 0 || imgW > 1024 || imgH > 1024 || bitDepth != 8 || interlace != 0 || idatData.empty()) {
+        return false;
+    }
+
+    int channels = 0;
+    if (colorType == 0) channels = 1;      // Gray
+    else if (colorType == 2) channels = 3; // RGB
+    else if (colorType == 3) channels = 1; // Indexed
+    else if (colorType == 4) channels = 2; // Gray + Alpha
+    else if (colorType == 6) channels = 4; // RGBA
+    else return false;
+
+    size_t stride = (size_t)imgW * channels;
+    size_t rawSize = (size_t)imgH * (stride + 1);
+    std::vector<u8> rawBuf(rawSize);
+
+    uLongf destLen = (uLongf)rawSize;
+    if (uncompress(rawBuf.data(), &destLen, idatData.data(), (uLong)idatData.size()) != Z_OK || destLen != rawSize) {
+        return false;
+    }
+
+    std::vector<u8> recon((size_t)imgH * stride);
+    for (u32 y = 0; y < imgH; ++y) {
+        u8 filterType = rawBuf[y * (stride + 1)];
+        const u8* srcRow = rawBuf.data() + y * (stride + 1) + 1;
+        u8* dstRow = recon.data() + y * stride;
+        const u8* prevRow = (y > 0) ? (recon.data() + (y - 1) * stride) : nullptr;
+
+        for (size_t x = 0; x < stride; ++x) {
+            u8 a = (x >= (size_t)channels) ? dstRow[x - channels] : 0;
+            u8 b = prevRow ? prevRow[x] : 0;
+            u8 c = (prevRow && x >= (size_t)channels) ? prevRow[x - channels] : 0;
+
+            if (filterType == 0) dstRow[x] = srcRow[x];
+            else if (filterType == 1) dstRow[x] = (u8)(srcRow[x] + a);
+            else if (filterType == 2) dstRow[x] = (u8)(srcRow[x] + b);
+            else if (filterType == 3) dstRow[x] = (u8)(srcRow[x] + ((a + b) >> 1));
+            else if (filterType == 4) dstRow[x] = (u8)(srcRow[x] + paethPredictor(a, b, c));
+            else return false;
+        }
+    }
+
+    // 缩放至 24x24，并与背景色 (18, 22, 30) 混合透明通道后转为 RGB565
+    for (int dy = 0; dy < 24; ++dy) {
+        u32 sy = (u32)((dy * imgH) / 24);
+        if (sy >= imgH) sy = imgH - 1;
+        for (int dx = 0; dx < 24; ++dx) {
+            u32 sx = (u32)((dx * imgW) / 24);
+            if (sx >= imgW) sx = imgW - 1;
+
+            const u8* px = recon.data() + sy * stride + sx * channels;
+            u8 r = 0, g = 0, b = 0, a = 255;
+
+            if (colorType == 0) {
+                r = g = b = px[0];
+            } else if (colorType == 2) {
+                r = px[0]; g = px[1]; b = px[2];
+            } else if (colorType == 3) {
+                size_t idx = px[0];
+                if (idx * 3 + 2 < palette.size()) {
+                    r = palette[idx * 3 + 0];
+                    g = palette[idx * 3 + 1];
+                    b = palette[idx * 3 + 2];
+                }
+                if (idx < trns.size()) a = trns[idx];
+            } else if (colorType == 4) {
+                r = g = b = px[0];
+                a = px[1];
+            } else if (colorType == 6) {
+                r = px[0]; g = px[1]; b = px[2]; a = px[3];
+            }
+
+            if (a < 255) {
+                r = (u8)((r * a + COL_BG.r * (255 - a)) / 255);
+                g = (u8)((g * a + COL_BG.g * (255 - a)) / 255);
+                b = (u8)((b * a + COL_BG.b * (255 - a)) / 255);
+            }
+
+            u16 rgb565 = (u16)(((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3));
+            outRgb565[dy * 24 + dx] = rgb565;
+        }
+    }
+    return true;
+}
+
+void drawLinearIcon24(u8* fb, int dstX, int dstY, const u16* iconData, bool hasIcon) {
+    const int iconSize = 24;
+    if (!hasIcon || !iconData) {
+        drawRect(fb, dstX, dstY, iconSize, iconSize, { 55, 65, 85 });
+        drawRect(fb, dstX + 2, dstY + 2, iconSize - 4, iconSize - 4, { 35, 42, 56 });
+        return;
+    }
+
+    for (int sy = 0; sy < iconSize; ++sy) {
+        int py = dstY + sy;
+        if (py < 0 || py >= SCREEN_H) continue;
+        for (int sx = 0; sx < iconSize; ++sx) {
+            int px = dstX + sx;
+            if (px < 0 || px >= SCREEN_W) continue;
+            u16 rgb565 = iconData[sy * iconSize + sx];
+            u8 r = (u8)(((rgb565 >> 11) & 0x1F) * 255 / 31);
+            u8 g = (u8)(((rgb565 >> 5)  & 0x3F) * 255 / 63);
+            u8 b = (u8)(( rgb565        & 0x1F) * 255 / 31);
+
+            int idx = (px * SCREEN_H + (SCREEN_H - 1 - py)) * 3;
+            fb[idx + 0] = b;
+            fb[idx + 1] = g;
+            fb[idx + 2] = r;
+        }
+    }
+}
+
 //3
 #pragma pack(push, 1)
 struct IconCacheRecord {
@@ -904,10 +1088,33 @@ void writeCurrentSlot(const std::string& slotName) {
     fclose(f);
 }
 
+void loadSlotIcon(SlotItem& item, const std::string& currentSlot) {
+    item.hasIcon = false;
+    memset(item.iconPixels, 0, sizeof(item.iconPixels));
+
+    std::string primaryPath = getSlotRootPath(item.folderName, currentSlot) + "/icon.png";
+    if (loadPngTo24x24Rgb565(primaryPath, item.iconPixels)) {
+        item.hasIcon = true;
+        return;
+    }
+
+    if (item.folderName == currentSlot) {
+        std::string fallbackPath = std::string(BANK_ROOT) + "/" + item.folderName + "/icon.png";
+        if (loadPngTo24x24Rgb565(fallbackPath, item.iconPixels)) {
+            item.hasIcon = true;
+        }
+    }
+}
+
 std::vector<SlotItem> getSlots(const std::string& currentSlot) {
     std::vector<SlotItem> list;
     ensureDir(BANK_ROOT);
-    list.push_back({ currentSlot, true });
+
+    SlotItem activeItem;
+    activeItem.folderName = currentSlot;
+    activeItem.exists = true;
+    loadSlotIcon(activeItem, currentSlot);
+    list.push_back(activeItem);
 
     DIR* dir = opendir(BANK_ROOT);
     if (dir) {
@@ -917,7 +1124,11 @@ std::vector<SlotItem> getSlots(const std::string& currentSlot) {
             std::string name = ent->d_name;
             std::string fullPath = std::string(BANK_ROOT) + "/" + name;
             if (dirExists(fullPath.c_str()) && name != currentSlot) {
-                list.push_back({ name, true });
+                SlotItem item;
+                item.folderName = name;
+                item.exists = true;
+                loadSlotIcon(item, currentSlot);
+                list.push_back(item);
             }
         }
         closedir(dir);
@@ -1100,23 +1311,24 @@ void renderMainUI(const std::vector<SlotItem>& slots, int cursor, const std::str
     int rowY = 30;
     for (int i = startIdx; i < endIdx; ++i) {
         bool isSelected = (i == cursor);
-        bool isCurrent = (slots[i].folderName == currentSlot);
+        bool isCurrent  = (slots[i].folderName == currentSlot);
 
         if (isSelected) {
-            drawRect(fb, 8, rowY - 1, 384, 24, COL_SEL_BG);
-            drawMedText(fb, 12, rowY + 4, ">", COL_YELLOW);
+            drawRect(fb, 8, rowY - 1, 384, 26, COL_SEL_BG);
+            drawMedText(fb, 10, rowY + 6, ">", COL_YELLOW);
         }
 
-        drawMedText(fb, 30, rowY + 4, slots[i].folderName, isSelected ? COL_YELLOW : COL_WHITE);
+        drawLinearIcon24(fb, 24, rowY, slots[i].iconPixels, slots[i].hasIcon);
+        drawMedText(fb, 54, rowY + 6, slots[i].folderName, isSelected ? COL_YELLOW : COL_WHITE, 255);
 
         if (isCurrent) {
-            drawMedText(fb, 260, rowY + 4, "[ACTIVE]", COL_GREEN);
+            drawMedText(fb, 260, rowY + 6, "[ACTIVE]", COL_GREEN);
         }
         else if (slots[i].exists) {
-            drawMedText(fb, 260, rowY + 4, "[READY]", COL_CYAN);
+            drawMedText(fb, 260, rowY + 6, "[READY]", COL_CYAN);
         }
         else {
-            drawMedText(fb, 260, rowY + 4, "[NEW]", COL_GRAY);
+            drawMedText(fb, 260, rowY + 6, "[NEW]", COL_GRAY);
         }
         rowY += 27;
     }
@@ -1333,7 +1545,12 @@ int main(int argc, char* argv[]) {
                         }
                     }
                     if (!existsInList) {
-                        slots.push_back({ candidate, false });
+                        SlotItem newItem;
+                        newItem.folderName = candidate;
+                        newItem.exists = false;
+                        newItem.hasIcon = false;
+                        memset(newItem.iconPixels, 0, sizeof(newItem.iconPixels));
+                        slots.push_back(newItem);
                         slotCursor = (int)slots.size() - 1;
                         statusMsg = "Added " + candidate + " (Press A to switch)";
                         break;
