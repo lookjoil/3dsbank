@@ -13,6 +13,7 @@
 
 static const char* N3DS_DIR         = "sdmc:/Nintendo 3DS";
 static const char* BANK_ROOT        = "sdmc:/3DSBank";
+static const char* CIA_POOL_DIR     = "sdmc:/3DSBank/cias";
 static const char* INI_PATH         = "sdmc:/3DSBank/3DSBank.ini";
 static const char* TITLE_CACHE_PATH = "sdmc:/3DSBank/titles.txt";
 static const char* ICON_PACK_PATH   = "sdmc:/3DSBank/icons.dat";
@@ -61,6 +62,7 @@ struct GameItem {
     bool hasIcon;
     u16 smallIcon[24 * 24];
 };
+
 //2
 void clearScreen(u8* fb, Color c) {
     if (!fb) return;
@@ -534,6 +536,53 @@ bool promptSearchKeyword(std::string& outKeyword) {
     }
     return false;
 }
+bool getCiaTitleId(const std::string& ciaPath, u64& outTitleId) {
+    FILE* f = fopen(ciaPath.c_str(), "rb");
+    if (!f) return false;
+
+    u8 hdr[0x20];
+    if (fread(hdr, 1, sizeof(hdr), f) != sizeof(hdr)) {
+        fclose(f);
+        return false;
+    }
+
+    u32 headerSize = 0;
+    u32 certSize = 0;
+    u32 ticketSize = 0;
+    u32 tmdSize = 0;
+    memcpy(&headerSize, hdr + 0x00, sizeof(u32));
+    memcpy(&certSize,   hdr + 0x08, sizeof(u32));
+    memcpy(&ticketSize, hdr + 0x0C, sizeof(u32));
+    memcpy(&tmdSize,    hdr + 0x10, sizeof(u32));
+
+    if (headerSize < 0x20 || tmdSize < 0x194) {
+        fclose(f);
+        return false;
+    }
+
+    auto align64 = [](u32 v) -> u64 { return ((u64)v + 63ULL) & ~63ULL; };
+    u64 tmdOffset = align64(headerSize) + align64(certSize) + align64(ticketSize);
+
+    if (fseek(f, (long)(tmdOffset + 0x18C), SEEK_SET) != 0) {
+        fclose(f);
+        return false;
+    }
+
+    u8 tidBytes[8];
+    if (fread(tidBytes, 1, 8, f) != 8) {
+        fclose(f);
+        return false;
+    }
+    fclose(f);
+
+    u64 tid = 0;
+    for (int i = 0; i < 8; ++i) {
+        tid = (tid << 8) | tidBytes[i];
+    }
+    outTitleId = tid;
+    return true;
+}
+
 //4
 std::string getSlotRootPath(const std::string& slotName, const std::string& currentSlot) {
     return (slotName == currentSlot) ? std::string(N3DS_DIR) : (std::string(BANK_ROOT) + "/" + slotName);
@@ -1028,7 +1077,6 @@ void cleanLumaTitleDir(u64 titleId) {
 }
 
 bool deleteTitleOptions(u64 titleId, int mode, std::string& msg) {
-    // mode: 0 = Del All, 1 = Game + Ticket, 2 = Title & Folder Only (Keep Ticket)
     if (mode == 2) {
         Result resTitle = AM_DeleteTitle(MEDIATYPE_SD, titleId);
         if (R_FAILED(resTitle)) {
@@ -1070,68 +1118,6 @@ bool deleteTitleOptions(u64 titleId, int mode, std::string& msg) {
     return true;
 }
 
-
-bool copyFileChunked(const std::string& srcPath, const std::string& dstPath) {
-    FILE* in = fopen(srcPath.c_str(), "rb");
-    if (!in) return false;
-    FILE* out = fopen(dstPath.c_str(), "wb");
-    if (!out) {
-        fclose(in);
-        return false;
-    }
-
-    static u8 copyBuf[64 * 1024];
-    bool ok = true;
-    while (true) {
-        size_t n = fread(copyBuf, 1, sizeof(copyBuf), in);
-        if (n > 0) {
-            if (fwrite(copyBuf, 1, n, out) != n) {
-                ok = false;
-                break;
-            }
-        }
-        if (n < sizeof(copyBuf)) {
-            if (ferror(in)) ok = false;
-            break;
-        }
-    }
-
-    fclose(out);
-    fclose(in);
-    return ok;
-}
-
-bool copyDirRecursive(const std::string& srcDir, const std::string& dstDir) {
-    DIR* dir = opendir(srcDir.c_str());
-    if (!dir) return false;
-    ensureDirRecursive(dstDir);
-
-    bool ok = true;
-    struct dirent* ent;
-    while ((ent = readdir(dir)) != nullptr) {
-        std::string name = ent->d_name;
-        if (name == "." || name == "..") continue;
-
-        std::string srcPath = srcDir + "/" + name;
-        std::string dstPath = dstDir + "/" + name;
-
-        struct stat st;
-        if (stat(srcPath.c_str(), &st) == 0 && S_ISDIR(st.st_mode)) {
-            if (!copyDirRecursive(srcPath, dstPath)) {
-                ok = false;
-                break;
-            }
-        } else {
-            if (!copyFileChunked(srcPath, dstPath)) {
-                ok = false;
-                break;
-            }
-        }
-    }
-    closedir(dir);
-    return ok;
-}
-
 std::string findMatchingHex8DirName(const std::string& parentDir, const std::string& targetLowId) {
     std::string targetLower = toLowerStr(targetLowId);
     DIR* d = opendir(parentDir.c_str());
@@ -1149,27 +1135,46 @@ std::string findMatchingHex8DirName(const std::string& parentDir, const std::str
     return targetLower;
 }
 
-int syncGameBodyToOtherSlots(const GameItem& game,
-                             const std::vector<SlotItem>& slots,
-                             const std::string& currentSlot,
-                             std::string& statusOut) {
-    std::string srcRoot = getSlotRootPath(currentSlot, currentSlot);
-    std::string srcSub = findId0Id1Subpath(srcRoot);
-    if (srcSub.empty()) {
-        statusOut = "Source slot path error!";
+std::string findCiaFileForTitle(u64 targetTitleId) {
+    ensureDir(BANK_ROOT);
+    ensureDir(CIA_POOL_DIR);
+
+    DIR* d = opendir(CIA_POOL_DIR);
+    if (!d) return "";
+
+    std::string matchedPath = "";
+    struct dirent* ent;
+    while ((ent = readdir(d)) != nullptr) {
+        std::string name = ent->d_name;
+        if (name.size() < 5) continue;
+        if (toLowerStr(name.substr(name.size() - 4)) != ".cia") continue;
+
+        std::string fullPath = std::string(CIA_POOL_DIR) + "/" + name;
+        u64 ciaTid = 0;
+        if (getCiaTitleId(fullPath, ciaTid) && ciaTid == targetTitleId) {
+            matchedPath = fullPath;
+            break;
+        }
+    }
+    closedir(d);
+    return matchedPath;
+}
+
+std::string getSlotQueueFilePath(const std::string& slotName) {
+    return std::string(BANK_ROOT) + "/" + slotName + "/pending_cias.txt";
+}
+
+int queueCiaForInstalledSlots(const GameItem& game,
+                              const std::vector<SlotItem>& slots,
+                              const std::string& currentSlot,
+                              std::string& statusOut) {
+    std::string ciaPath = findCiaFileForTitle(game.titleId);
+    if (ciaPath.empty()) {
+        statusOut = "Put .cia in /3DSBank/cias/ first!";
         return 0;
     }
 
-    std::string srcAppParent = srcRoot + "/" + srcSub + "/title/00040000";
-    std::string srcDirName = findMatchingHex8DirName(srcAppParent, game.lowTitleId);
-    std::string srcGameDir = srcAppParent + "/" + srcDirName;
-
-    if (!dirExists(srcGameDir.c_str())) {
-        statusOut = "Source game folder missing!";
-        return 0;
-    }
-
-    int copiedCount = 0;
+    int queuedCount = 0;
     int installedSlotsCount = 0;
 
     for (const auto& slot : slots) {
@@ -1184,26 +1189,37 @@ int syncGameBodyToOtherSlots(const GameItem& game,
         std::string dstDirName = findMatchingHex8DirName(dstAppParent, game.lowTitleId);
         std::string dstGameDir = dstAppParent + "/" + dstDirName;
 
-        // 先检查目标槽位是否已存在该游戏的文件夹，不存在则跳过
+        // 仅针对已经安装过该游戏的槽位加入待安装队列
         if (!dirExists(dstGameDir.c_str())) {
             continue;
         }
 
         installedSlotsCount++;
-        u8* fb = gfxGetFramebuffer(GFX_TOP, GFX_LEFT, nullptr, nullptr);
-        if (fb) {
-            clearScreen(fb, COL_BG);
-            drawMedText(fb, 20, 85, "Copying to " + slot.folderName + "...", COL_YELLOW);
-            drawMedText(fb, 20, 115, game.displayName, COL_CYAN, 380);
-            gfxFlushBuffers();
-            gfxSwapBuffers();
-            gspWaitForVBlank();
+        std::string queueFile = getSlotQueueFilePath(slot.folderName);
+
+        std::vector<std::string> existingLines;
+        bool alreadyQueued = false;
+        FILE* rf = fopen(queueFile.c_str(), "r");
+        if (rf) {
+            char line[256];
+            while (fgets(line, sizeof(line), rf)) {
+                std::string s = trim(std::string(line));
+                if (s.empty()) continue;
+                if (s == ciaPath) alreadyQueued = true;
+                existingLines.push_back(s);
+            }
+            fclose(rf);
         }
 
-        cleanDirExceptLocale(dstGameDir, false);
-
-        if (copyDirRecursive(srcGameDir, dstGameDir)) {
-            copiedCount++;
+        if (!alreadyQueued) {
+            FILE* wf = fopen(queueFile.c_str(), "a");
+            if (wf) {
+                fprintf(wf, "%s\n", ciaPath.c_str());
+                fclose(wf);
+                queuedCount++;
+            }
+        } else {
+            queuedCount++;
         }
     }
 
@@ -1211,12 +1227,135 @@ int syncGameBodyToOtherSlots(const GameItem& game,
         statusOut = "Not installed in other slots.";
     } else {
         char buf[64];
-        snprintf(buf, sizeof(buf), "Updated %d/%d slot(s)!", copiedCount, installedSlotsCount);
+        snprintf(buf, sizeof(buf), "Queued for %d/%d slot(s)!", queuedCount, installedSlotsCount);
         statusOut = std::string(buf);
     }
-    return copiedCount;
+    return queuedCount;
 }
 
+bool installSingleCiaFile(const std::string& ciaPath, const std::string& label, int curIdx, int totalCnt) {
+    FILE* f = fopen(ciaPath.c_str(), "rb");
+    if (!f) return false;
+
+    fseek(f, 0, SEEK_END);
+    long fileSize = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    if (fileSize <= 0) {
+        fclose(f);
+        return false;
+    }
+
+    Handle ciaHandle = 0;
+    Result res = AM_StartCiaInstall(MEDIATYPE_SD, &ciaHandle);
+    if (R_FAILED(res)) {
+        fclose(f);
+        return false;
+    }
+
+    static u8 buf[128 * 1024];
+    u64 offset = 0;
+    bool ok = true;
+    int lastPct = -1;
+
+    while (true) {
+        size_t n = fread(buf, 1, sizeof(buf), f);
+        if (n > 0) {
+            u32 written = 0;
+            res = FSFILE_Write(ciaHandle, &written, offset, buf, (u32)n, 0);
+            if (R_FAILED(res) || written != n) {
+                ok = false;
+                break;
+            }
+            offset += written;
+
+            int pct = (int)((offset * 100ULL) / (u64)fileSize);
+            if (pct != lastPct) {
+                lastPct = pct;
+                u8* fb = gfxGetFramebuffer(GFX_TOP, GFX_LEFT, nullptr, nullptr);
+                if (fb) {
+                    clearScreen(fb, COL_BG);
+                    char titleBuf[64];
+                    snprintf(titleBuf, sizeof(titleBuf), "Auto-Installing CIA (%d/%d)...", curIdx, totalCnt);
+                    drawMedText(fb, 20, 70, titleBuf, COL_CYAN);
+                    drawMedText(fb, 20, 100, label, COL_YELLOW, 380);
+
+                    drawRect(fb, 20, 135, 360, 16, {45, 55, 75});
+                    int fillW = (356 * pct) / 100;
+                    if (fillW > 0) drawRect(fb, 22, 137, fillW, 12, COL_GREEN);
+
+                    char pctBuf[32];
+                    snprintf(pctBuf, sizeof(pctBuf), "%d%%", pct);
+                    drawMedText(fb, 185, 160, pctBuf, COL_WHITE);
+
+                    gfxFlushBuffers();
+                    gfxSwapBuffers();
+                }
+            }
+        }
+        if (n < sizeof(buf)) {
+            if (ferror(f)) ok = false;
+            break;
+        }
+    }
+
+    fclose(f);
+
+    if (ok) {
+        res = AM_FinishCiaInstall(ciaHandle);
+        if (R_FAILED(res)) ok = false;
+    } else {
+        AM_CancelCIAInstall(ciaHandle);
+    }
+    return ok;
+}
+
+std::string processPendingCiaQueue(const std::string& currentSlot) {
+    std::string queueFile = getSlotQueueFilePath(currentSlot);
+    FILE* rf = fopen(queueFile.c_str(), "r");
+    if (!rf) return "";
+
+    std::vector<std::string> pendingList;
+    char line[256];
+    while (fgets(line, sizeof(line), rf)) {
+        std::string s = trim(std::string(line));
+        if (!s.empty()) pendingList.push_back(s);
+    }
+    fclose(rf);
+
+    if (pendingList.empty()) {
+        unlink(queueFile.c_str());
+        return "";
+    }
+
+    int okCount = 0;
+    std::vector<std::string> failedList;
+    int total = (int)pendingList.size();
+
+    for (int i = 0; i < total; ++i) {
+const std::string& path = pendingList[i];
+size_t slash = path.find_last_of('/');
+std::string fname = (slash != std::string::npos) ? path.substr(slash + 1) : path;
+if (installSingleCiaFile(path, fname, i + 1, total)) {
+okCount++;
+} else {
+failedList.push_back(path);
+}
+}
+if (failedList.empty()) {
+unlink(queueFile.c_str());
+} else {
+FILE* wf = fopen(queueFile.c_str(), "w");
+if (wf) {
+for (const auto& fpath : failedList) {
+fprintf(wf, "%s\n", fpath.c_str());
+}
+fclose(wf);
+}
+}
+char resBuf[64];
+snprintf(resBuf, sizeof(resBuf), "Auto-installed %d/%d CIA(s)!", okCount, total);
+return std::string(resBuf);
+}
 //7
 void renderMainUI(const std::vector<SlotItem>& slots, int cursor, const std::string& currentSlot, const std::string& statusMsg) {
     u8* fb = gfxGetFramebuffer(GFX_TOP, GFX_LEFT, nullptr, nullptr);
@@ -1368,7 +1507,7 @@ void renderGamesUI(const std::string& headerTitle,
         } else if (isSearchMode) {
             drawMedText(fb, 10, 221, "[A]Locate Slot [Y]Search [B]Back", COL_WHITE);
         } else if (isActiveSlot) {
-            drawMedText(fb, 10, 221, "[A]Run [X]Del [Y]Sync [L]Sort [B]Back", COL_WHITE, 390);
+            drawMedText(fb, 10, 221, "[A]Run [X]Del [Y]Queue [L]Sort [B]Back", COL_WHITE, 390);
         } else {
             drawMedText(fb, 10, 221, "[Up/Down]Select [</>]Page [B]Back", COL_WHITE);
         }
@@ -1395,6 +1534,10 @@ int main(int argc, char* argv[]) {
     Result amRes = amInit();
 
     std::string currentSlot = readCurrentSlot();
+    ensureDir(BANK_ROOT);
+    ensureDir(CIA_POOL_DIR);
+    std::string statusMsg = processPendingCiaQueue(currentSlot);
+
     std::vector<SlotItem> slots = getSlots(currentSlot);
     int slotCursor = 0;
 
