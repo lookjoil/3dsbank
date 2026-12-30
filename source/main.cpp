@@ -923,20 +923,12 @@ std::vector<SlotItem> getSlots(const std::string& currentSlot) {
         closedir(dir);
     }
 
-    for (int i = 1; i <= 5; ++i) {
-        std::string defaultName = "Slot" + std::to_string(i);
-        bool found = false;
-        for (const auto& item : list) {
-            if (item.folderName == defaultName) { found = true; break; }
-        }
-        if (!found) list.push_back({ defaultName, false });
-    }
-
     std::sort(list.begin(), list.end(), [](const SlotItem& a, const SlotItem& b) {
         return a.folderName < b.folderName;
-        });
+    });
     return list;
 }
+
 std::string getSlotQueueFilePath(const std::string& slotName) {
     return std::string(BANK_ROOT) + "/" + slotName + "/pending_cias.txt";
 }
@@ -1324,10 +1316,24 @@ int main(int argc, char* argv[]) {
                 renderMainUI(slots, slotCursor, currentSlot, statusMsg);
             }
             else if (kDown & KEY_Y) {
-                std::string newName = "Slot" + std::to_string(slots.size());
-                slots.push_back({ newName, false });
-                slotCursor = (int)slots.size() - 1;
-                statusMsg = "Added " + newName;
+                int nextNum = 1;
+                while (true) {
+                    std::string candidate = "Slot" + std::to_string(nextNum);
+                    bool existsInList = false;
+                    for (const auto& item : slots) {
+                        if (item.folderName == candidate) {
+                            existsInList = true;
+                            break;
+                        }
+                    }
+                    if (!existsInList) {
+                        slots.push_back({ candidate, false });
+                        slotCursor = (int)slots.size() - 1;
+                        statusMsg = "Added " + candidate + " (Press A to switch)";
+                        break;
+                    }
+                    nextNum++;
+                }
                 renderMainUI(slots, slotCursor, currentSlot, statusMsg);
             }
             else if (kDown & KEY_X) {
