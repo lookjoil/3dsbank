@@ -43,9 +43,9 @@ CXXFLAGS	:= $(CFLAGS) -fno-rtti -fno-exceptions -std=gnu++17
 ASFLAGS		:= -g $(ARCH)
 LDFLAGS		= -specs=3dsx.specs -g $(ARCH) -Wl,-Map,$(notdir $*.map)
 
-LIBS		:= -lctru -lm
+LIBS		:= -lz -lctru -lm
 
-LIBDIRS		:= $(CTRULIB)
+LIBDIRS		:= $(CTRULIB) $(PORTLIBS)
 
 #---------------------------------------------------------------------------------
 # 自动搜索源文件与资源
