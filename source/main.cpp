@@ -1702,7 +1702,10 @@ void renderGamesUI(const std::string& headerTitle,
     }
 
     drawRect(fb, 8, 195, 384, 1, COL_GRAY);
-
+    if (!games[gameCursor].lumaChecked) {
+        games[gameCursor].hasLuma = lumaTitleDirHasOtherEntries(games[gameCursor].fullTitleId);
+        games[gameCursor].lumaChecked = true;
+    }
     if (confirmDelete && !games.empty()) {
         std::string extra;
         std::string medText;
@@ -1736,7 +1739,8 @@ void renderGamesUI(const std::string& headerTitle,
             std::string extra;
             if (games[gameCursor].hasUpdate) extra += "+U";
             if (games[gameCursor].hasDlc)    extra += " +D";
-
+            if (games[gameCursor].hasLuma) extra += " +Luma";
+            
             std::string subInfo;
             if (isActiveSlot && !isSearchMode && sortMode == SORT_TID) {
                 subInfo = "Name:" + games[gameCursor].displayName;
