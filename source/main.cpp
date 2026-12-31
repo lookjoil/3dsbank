@@ -1376,7 +1376,8 @@ bool launchTitle(u64 titleId, std::string& msg) {
     }
     return true;
 }
-// 将 "sdmc:/luma/titles/..." 转换为 FSUSER 所需的 "/luma/titles/..." 相对路径
+
+// 将 "sdmc:/luma/titles/..." 转换为 "/luma/titles/..." 相对路径
 std::string toSdmcRelPath(const std::string& fullPath) {
     if (fullPath.rfind("sdmc:", 0) == 0) {
         return fullPath.substr(5);
@@ -1384,38 +1385,61 @@ std::string toSdmcRelPath(const std::string& fullPath) {
     return fullPath;
 }
 
-// 递归删除整个目录（优先使用 libctru 原生底层递归删除）
+// 递归删除整个目录（先收集列表再删除，避免 readdir 边遍历边删导致 FAT 死循环）
+void deleteDirPosixSafe(const std::string& dirPath) {
+    DIR* dir = opendir(dirPath.c_str());
+    if (!dir) return;
+
+    std::vector<std::string> subDirs;
+    std::vector<std::string> files;
+
+    struct dirent* ent;
+    while ((ent = readdir(dir)) != nullptr) {
+        std::string name = ent->d_name;
+        if (name == "." || name == "..") continue;
+        std::string fullPath = dirPath + "/" + name;
+        struct stat st;
+        if (stat(fullPath.c_str(), &st) == 0 && S_ISDIR(st.st_mode)) {
+            subDirs.push_back(fullPath);
+        } else {
+            files.push_back(fullPath);
+        }
+    }
+    closedir(dir); // 必须先关闭目录句柄，再执行删除！
+
+    for (const auto& f : files) {
+        unlink(f.c_str());
+    }
+    for (const auto& d : subDirs) {
+        deleteDirPosixSafe(d);
+    }
+    rmdir(dirPath.c_str());
+}
+
+// 高速删除整个目录（优先使用 3DS 系统内核原生递归删除，毫秒级完成）
 void deleteDirRecursivelyFast(const std::string& dirPath) {
     if (!dirExists(dirPath.c_str())) return;
 
     FS_Archive sdmcArchive = 0;
     if (R_SUCCEEDED(FSUSER_OpenArchive(&sdmcArchive, ARCHIVE_SDMC, fsMakePath(PATH_EMPTY, "")))) {
         std::string relPath = toSdmcRelPath(dirPath);
-        FSUSER_DeleteDirectoryRecursively(sdmcArchive, fsMakePath(PATH_ASCII, relPath.c_str()));
+        // 3DS FSUSER 路径必须转换为 UTF-16LE (u16) 才能可靠识别
+        std::vector<u16> u16Path(relPath.size() + 1, 0);
+        ssize_t units = utf8_to_utf16(u16Path.data(), (const uint8_t*)relPath.c_str(), relPath.size());
+        if (units > 0) {
+            u16Path[units] = 0;
+            FS_Path fsPath = { PATH_UTF16, (u32)((units + 1) * sizeof(u16)), u16Path.data() };
+            FSUSER_DeleteDirectoryRecursively(sdmcArchive, fsPath);
+        }
         FSUSER_CloseArchive(sdmcArchive);
     }
 
-    // 兜底：如果原生接口未删干净，再用标准 POSIX 递归清理
+    // 兜底：若原生接口未删掉，使用先关闭句柄再批量删除的安全 POSIX 递归
     if (dirExists(dirPath.c_str())) {
-        DIR* dir = opendir(dirPath.c_str());
-        if (dir) {
-            struct dirent* ent;
-            while ((ent = readdir(dir)) != nullptr) {
-                std::string name = ent->d_name;
-                if (name == "." || name == "..") continue;
-                std::string subPath = dirPath + "/" + name;
-                struct stat st;
-                if (stat(subPath.c_str(), &st) == 0 && S_ISDIR(st.st_mode)) {
-                    deleteDirRecursivelyFast(subPath);
-                } else {
-                    unlink(subPath.c_str());
-                }
-            }
-            closedir(dir);
-            rmdir(dirPath.c_str());
-        }
+        deleteDirPosixSafe(dirPath);
     }
 }
+
 
 bool cleanDirExceptLocale(const std::string& dirPath, bool keepLocale) {
     if (!dirExists(dirPath.c_str())) return false;
