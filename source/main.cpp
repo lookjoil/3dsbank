@@ -1411,7 +1411,7 @@ bool cleanDirExceptLocale(const std::string& dirPath, bool keepLocale) {
 #include <string.h>
 #include <dirent.h>
 
-void lumaTitleDirHasOtherEntries(u64 titleId) {
+void lumaTitleDirHasOtherEntries(std::string titleId) {
     char upperTid[32];
     char lowerTid[32];
     snprintf(upperTid, sizeof(upperTid), "%016llX", (unsigned long long)titleId);
@@ -1655,7 +1655,7 @@ void renderGamesUI(const std::string& headerTitle,
             extra += " +D";
             medText += " [R]D";
         }
-        if(lumaTitleDirHasOtherEntries(games[gameCursor].titleId))
+        if(lumaTitleDirHasOtherEntries(games[gameCursor].fullTitleId))
         {
             extra += " +Luma";
             medText += " [S]Luma";
