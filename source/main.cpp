@@ -1550,19 +1550,16 @@ bool lumaTitleDirHasOtherEntries(const std::string& titleId) {
     return false;
 }
 
-
-bool cleanLumaTitleDir(u64 titleId, std::string* outErr = nullptr) {
+void cleanLumaTitleDir(u64 titleId) {
     char upperTid[32];
     char lowerTid[32];
     snprintf(upperTid, sizeof(upperTid), "%016llX", (unsigned long long)titleId);
     snprintf(lowerTid, sizeof(lowerTid), "%016llx", (unsigned long long)titleId);
 
-    bool ok1 = cleanDirExceptLocale(std::string("sdmc:/luma/titles/") + upperTid, true, outErr);
-    bool ok2 = true;
+    cleanDirExceptLocale(std::string("sdmc:/luma/titles/") + upperTid, true);
     if (strcmp(upperTid, lowerTid) != 0) {
-        ok2 = cleanDirExceptLocale(std::string("sdmc:/luma/titles/") + lowerTid, true, outErr);
+        cleanDirExceptLocale(std::string("sdmc:/luma/titles/") + lowerTid, true);
     }
-    return ok1 && ok2;
 }
 
 
@@ -1596,9 +1593,7 @@ bool deleteTitleOptions(u64 titleId, int mode, std::string& msg) {
         return true;
     }
     if (mode == 5) {
-        if (!cleanLumaTitleDir(titleId, &msg)) {
-            return false;
-        }
+        cleanLumaTitleDir(titleId);
         msg = "Cleaned Luma!";
         return true;
     }
