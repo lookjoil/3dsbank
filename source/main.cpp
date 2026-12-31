@@ -1385,79 +1385,34 @@ std::string toSdmcRelPath(const std::string& fullPath) {
     return fullPath;
 }
 
-// 递归删除整个目录（先收集列表再删除，避免 readdir 边遍历边删导致 FAT 死循环）
-void deleteDirPosixSafe(const std::string& dirPath) {
-    DIR* dir = opendir(dirPath.c_str());
-    if (!dir) return;
-
-    std::vector<std::string> subDirs;
-    std::vector<std::string> files;
-
-    struct dirent* ent;
-    while ((ent = readdir(dir)) != nullptr) {
-        std::string name = ent->d_name;
-        if (name == "." || name == "..") continue;
-        std::string fullPath = dirPath + "/" + name;
-        struct stat st;
-        if (stat(fullPath.c_str(), &st) == 0 && S_ISDIR(st.st_mode)) {
-            subDirs.push_back(fullPath);
-        } else {
-            files.push_back(fullPath);
-        }
+// 将 UTF-8 路径转为 3DS FSUSER 标准的 UTF-16LE 数组
+static std::vector<u16> utf8ToFsUtf16(const std::string& utf8Path) {
+    std::string rel = toSdmcRelPath(utf8Path);
+    while (rel.size() > 1 && rel.back() == '/') {
+        rel.pop_back();
     }
-    closedir(dir); // 必须先关闭目录句柄，再执行删除！
-
-    for (const auto& f : files) {
-        unlink(f.c_str());
-    }
-    for (const auto& d : subDirs) {
-        deleteDirPosixSafe(d);
-    }
-    rmdir(dirPath.c_str());
+    std::vector<u16> out(rel.size() + 1, 0);
+    ssize_t len = utf8_to_utf16(out.data(), (const uint8_t*)rel.c_str(), rel.size());
+    if (len < 0) len = 0;
+    out[len] = 0;
+    out.resize((size_t)len + 1);
+    return out;
 }
 
-// 带屏幕实时进度显示的快速递归删除（每删 20 个文件刷新一次底栏，绝不假死）
-void deleteDirWithProgress(const std::string& dirPath, int& deletedCount) {
-    DIR* dir = opendir(dirPath.c_str());
-    if (!dir) return;
+// 完全对齐 FBI 源码的内核级目录秒删（单次 IPC 调用由 ARM9 直接回收整个目录簇链）
+Result deleteDirKernelFast(const std::string& dirPath) {
+    if (!dirExists(dirPath.c_str())) return 0;
 
-    std::vector<std::string> subDirs;
-    std::vector<std::string> files;
+    std::vector<u16> u16Path = utf8ToFsUtf16(dirPath);
+    FS_Path fsPath = { PATH_UTF16, (u32)(u16Path.size() * sizeof(u16)), u16Path.data() };
 
-    struct dirent* ent;
-    while ((ent = readdir(dir)) != nullptr) {
-        std::string name = ent->d_name;
-        if (name == "." || name == "..") continue;
-        std::string fullPath = dirPath + "/" + name;
-        struct stat st;
-        if (stat(fullPath.c_str(), &st) == 0 && S_ISDIR(st.st_mode)) {
-            subDirs.push_back(fullPath);
-        } else {
-            files.push_back(fullPath);
-        }
+    FS_Archive sdmcArchive = 0;
+    Result res = FSUSER_OpenArchive(&sdmcArchive, ARCHIVE_SDMC, fsMakePath(PATH_EMPTY, ""));
+    if (R_SUCCEEDED(res)) {
+        res = FSUSER_DeleteDirectoryRecursively(sdmcArchive, fsPath);
+        FSUSER_CloseArchive(sdmcArchive);
     }
-    closedir(dir);
-
-    for (const auto& f : files) {
-        unlink(f.c_str());
-        deletedCount++;
-        if (deletedCount % 20 == 0) {
-            u8* fb = gfxGetFramebuffer(GFX_TOP, GFX_LEFT, nullptr, nullptr);
-            if (fb) {
-                drawRect(fb, 8, 218, 384, 20, COL_BG);
-                char prog[64];
-                snprintf(prog, sizeof(prog), "Cleaning Luma... (%d files)", deletedCount);
-                drawMedText(fb, 10, 221, prog, COL_YELLOW, 390);
-                gfxFlushBuffers();
-                gfxSwapBuffers();
-            }
-        }
-    }
-
-    for (const auto& d : subDirs) {
-        deleteDirWithProgress(d, deletedCount);
-    }
-    rmdir(dirPath.c_str());
+    return res;
 }
 
 bool cleanDirExceptLocale(const std::string& dirPath, bool keepLocale) {
@@ -1467,7 +1422,7 @@ bool cleanDirExceptLocale(const std::string& dirPath, bool keepLocale) {
     std::string actualLocaleName = "locale.txt";
     std::vector<u8> localeData;
 
-    // 1. 先检查并读取 locale.txt 内容
+    // 1. 先检查并读取 locale.txt 内容（立刻关闭所有句柄，防止占用锁）
     if (keepLocale) {
         DIR* dir = opendir(dirPath.c_str());
         if (dir) {
@@ -1496,12 +1451,14 @@ bool cleanDirExceptLocale(const std::string& dirPath, bool keepLocale) {
         }
     }
 
-    // 2. 先瞬间重命名移走目录，确保即便中途断电原游戏目录也已干净
-    std::string trashPath = dirPath + "_tmpdel";
-    if (rename(dirPath.c_str(), trashPath.c_str()) != 0) {
-        trashPath = dirPath; // 重命名失败则原地删除
-    } else if (hasLocale) {
-        // 立刻重建原目录并写回 locale.txt
+    // 2. 直接调用内核级递归秒删（绝对不走慢速 unlink 循环）
+    Result res = deleteDirKernelFast(dirPath);
+    if (R_FAILED(res)) {
+        return false;
+    }
+
+    // 3. 若原本有 locale.txt，重建空目录并写回
+    if (hasLocale) {
         ensureDirRecursive(dirPath);
         FILE* f = fopen((dirPath + "/" + actualLocaleName).c_str(), "wb");
         if (f) {
@@ -1510,11 +1467,9 @@ bool cleanDirExceptLocale(const std::string& dirPath, bool keepLocale) {
         }
     }
 
-    // 3. 删除临时目录并实时刷新进度数字
-    int deletedCount = 0;
-    deleteDirWithProgress(trashPath, deletedCount);
     return true;
 }
+
 
 #include <stdbool.h>
 #include <string.h>
@@ -1549,17 +1504,18 @@ bool lumaTitleDirHasOtherEntries(const std::string& titleId) {
     }
     return false;
 }
-
-void cleanLumaTitleDir(u64 titleId) {
+bool cleanLumaTitleDir(u64 titleId) {
     char upperTid[32];
     char lowerTid[32];
     snprintf(upperTid, sizeof(upperTid), "%016llX", (unsigned long long)titleId);
     snprintf(lowerTid, sizeof(lowerTid), "%016llx", (unsigned long long)titleId);
 
-    cleanDirExceptLocale(std::string("sdmc:/luma/titles/") + upperTid, true);
+    bool ok1 = cleanDirExceptLocale(std::string("sdmc:/luma/titles/") + upperTid, true);
+    bool ok2 = true;
     if (strcmp(upperTid, lowerTid) != 0) {
-        cleanDirExceptLocale(std::string("sdmc:/luma/titles/") + lowerTid, true);
+        ok2 = cleanDirExceptLocale(std::string("sdmc:/luma/titles/") + lowerTid, true);
     }
+    return ok1 && ok2;
 }
 
 
@@ -1593,7 +1549,10 @@ bool deleteTitleOptions(u64 titleId, int mode, std::string& msg) {
         return true;
     }
     if (mode == 5) {
-        cleanLumaTitleDir(titleId);
+        if (!cleanLumaTitleDir(titleId)) {
+            msg = "Failed to clean Luma!";
+            return false;
+        }
         msg = "Cleaned Luma!";
         return true;
     }
