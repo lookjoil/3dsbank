@@ -60,6 +60,7 @@ struct GameItem {
     std::string displayName;
     bool hasUpdate;
     bool hasDlc;
+    bool hasLuma;
     bool hasIcon;
     u16 smallIcon[24 * 24];
 };
@@ -1128,6 +1129,7 @@ std::vector<GameItem> scanSlotGamesWithCache(const std::string& slotName,
         item.installIndex = idx;
         item.hasUpdate = (updateIds.count(lowId) > 0);
         item.hasDlc = (dlcIds.count(lowId) > 0);
+        item.hasLuma = isActiveSlot ? lumaTitleDirHasOtherEntries(fullIdStr) : false;
         item.hasIcon = false;
         memset(item.smallIcon, 0, sizeof(item.smallIcon));
 
@@ -1650,7 +1652,7 @@ void renderGamesUI(const std::string& headerTitle,
             extra += " +D";
             medText += " [R]D";
         }
-        if(lumaTitleDirHasOtherEntries(games[gameCursor].fullTitleId))
+        if (games[gameCursor].hasLuma)
         {
             extra += " +Luma";
             medText += " [S]Luma";
@@ -1858,8 +1860,8 @@ int main(int argc, char* argv[]) {
             if (confirmDelete && isActiveSlot && !slotGames.empty()) {
                 u32 validDelKeys = KEY_X | KEY_Y | KEY_A;
                 if (slotGames[gameCursor].hasUpdate) validDelKeys |= KEY_L;
-                if (slotGames[gameCursor].hasDlc)    validDelKeys |= KEY_R;
-                if (lumaTitleDirHasOtherEntries(slotGames[gameCursor].fullTitleId)) validDelKeys |= KEY_SELECT;
+                if (slotGames[gameCursor].hasDlc) validDelKeys |= KEY_R;
+                if (slotGames[gameCursor].hasLuma) validDelKeys |= KEY_SELECT;
 
                 if (kDown & validDelKeys) {
                     int delMode = 0;
@@ -1884,6 +1886,9 @@ int main(int argc, char* argv[]) {
                         }
                         else if (delMode == 4) {
                             slotGames[gameCursor].hasDlc = false;
+                        }
+                        else if (delMode == 5) {
+                            slotGames[gameCursor].hasLuma = false;
                         }
                     }
                     renderGamesUI(inspectSlot, slotGames, gameCursor, false, isActiveSlot, currentSlot, activeSortMode, confirmDelete, gameStatusMsg);
