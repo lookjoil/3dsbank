@@ -1473,6 +1473,11 @@ bool cleanDirExceptLocale(const std::string& dirPath, bool keepLocale) {
 
     return true;
 }
+
+#include <stdbool.h>
+#include <string.h>
+#include <dirent.h>
+
 bool checkLumaTitleDir(const std::string& dirPath) {
     DIR* dir = opendir(dirPath.c_str());
     if (!dir) return false;
@@ -1629,7 +1634,7 @@ void renderMainUI(const std::vector<SlotItem>& slots, int cursor, const std::str
 }
 
 void renderGamesUI(const std::string& headerTitle,
-    std::vector<GameItem>& games, // 1. 去掉 const，允许在浏览时懒加载缓存
+    const std::vector<GameItem>& games,
     int gameCursor,
     bool isSearchMode,
     bool isActiveSlot,
@@ -1640,38 +1645,89 @@ void renderGamesUI(const std::string& headerTitle,
     u8* fb = gfxGetFramebuffer(GFX_TOP, GFX_LEFT, nullptr, nullptr);
     clearScreen(fb, COL_BG);
 
-    // ... 中间标题栏和列表绘制代码保持不变 ...
+    char headerBuf[96];
+    if (isActiveSlot && !isSearchMode) {
+        const char* sortLabel = "Recent";
+        if (sortMode == SORT_NAME) sortLabel = "Name";
+        else if (sortMode == SORT_TID) sortLabel = "ID";
+        else if (sortMode == SORT_INSTALL) sortLabel = "Install";
+
+        snprintf(headerBuf, sizeof(headerBuf), "%s (%d/%d) [%s]",
+            headerTitle.c_str(),
+            games.empty() ? 0 : gameCursor + 1,
+            (int)games.size(),
+            sortLabel);
+    }
+    else {
+        snprintf(headerBuf, sizeof(headerBuf), "%s (%d/%d)",
+            headerTitle.c_str(),
+            games.empty() ? 0 : gameCursor + 1,
+            (int)games.size());
+    }
+    drawMedText(fb, 10, 4, headerBuf, COL_CYAN, 390);
+    drawRect(fb, 8, 23, 384, 1, COL_GRAY);
+
+    if (games.empty()) {
+        drawMedText(fb, 20, 95, isSearchMode ? "No matching games found." : "No games in this slot.", COL_GRAY);
+    }
+    else {
+        int maxVisible = 6;
+        int startIdx = (gameCursor >= maxVisible) ? (gameCursor - maxVisible + 1) : 0;
+        int endIdx = std::min((int)games.size(), startIdx + maxVisible);
+
+        int rowY = 30;
+        for (int i = startIdx; i < endIdx; ++i) {
+            bool isSelected = (i == gameCursor);
+            if (isSelected) {
+                drawRect(fb, 8, rowY - 1, 384, 26, (confirmDelete && isSelected) ? COL_WARN_BG : COL_SEL_BG);
+                drawMedText(fb, 10, rowY + 6, ">", COL_YELLOW);
+            }
+
+            drawSmallIcon(fb, 24, rowY, games[i].smallIcon, games[i].hasIcon);
+
+            if (isSearchMode) {
+                std::string slotTag = "[" + games[i].slotName + "]";
+                drawMedText(fb, 54, rowY + 6, games[i].displayName, isSelected ? COL_YELLOW : COL_WHITE, 304);
+                drawMedText(fb, 308, rowY + 6, slotTag, games[i].slotName == currentSlot ? COL_GREEN : COL_CYAN, 390);
+            }
+            else {
+                const std::string& mainLabel = (isActiveSlot && sortMode == SORT_TID)
+                    ? games[i].fullTitleId
+                    : games[i].displayName;
+
+                drawMedText(fb, 54, rowY + 6, mainLabel, isSelected ? COL_YELLOW : COL_WHITE, 388);
+            }
+            rowY += 27;
+        }
+    }
 
     drawRect(fb, 8, 195, 384, 1, COL_GRAY);
 
-    // 2. 必须先判断 !games.empty()，且仅在当前激活槽位时懒加载检查 Luma
-    if (!games.empty() && isActiveSlot && !games[gameCursor].lumaChecked) {
-        games[gameCursor].hasLuma = lumaTitleDirHasOtherEntries(games[gameCursor].fullTitleId);
-        games[gameCursor].lumaChecked = true;
-    }
-
     if (confirmDelete && !games.empty()) {
         std::string extra;
-        std::string medText = "[X]All [Y]TitleTicket [A]Title";
-        if (games[gameCursor].hasUpdate) {
+        std::string medText;
+        medText+="[X]All [Y]TitleTicket [A]Title";
+        if (games[gameCursor].hasUpdate) 
+        {
             extra += "+U";
             medText += " [L]U";
         }
-        if (games[gameCursor].hasDlc) {
+        if (games[gameCursor].hasDlc)
+        {
             extra += " +D";
             medText += " [R]D";
         }
-        if (games[gameCursor].hasLuma) {
+        if (games[gameCursor].hasLuma)
+        {
             extra += " +Luma";
             medText += " [S]Luma";
         }
-        medText += " [B]Cancel";
-
-        int extraX = games[gameCursor].hasLuma ? 260 : 326;
-        int subMaxX = extra.empty() ? 388 : (extraX - 6);
+        medText+=" [B]Cancel";
+        
+        int subMaxX = extra.empty() ? 388 : 342;
         drawMedText(fb, 10, 201, "ID:" + games[gameCursor].fullTitleId, COL_YELLOW, subMaxX);
         if (!extra.empty()) {
-            drawMedText(fb, extraX, 201, extra, COL_YELLOW, 390);
+            drawMedText(fb, 260, 201, extra, COL_YELLOW, 390);
         }
         drawMedText(fb, 10, 221, medText, COL_RED, 390);
     }
@@ -1680,7 +1736,6 @@ void renderGamesUI(const std::string& headerTitle,
             std::string extra;
             if (games[gameCursor].hasUpdate) extra += "+U";
             if (games[gameCursor].hasDlc)    extra += " +D";
-            if (games[gameCursor].hasLuma)   extra += " +Luma";
 
             std::string subInfo;
             if (isActiveSlot && !isSearchMode && sortMode == SORT_TID) {
@@ -1688,14 +1743,15 @@ void renderGamesUI(const std::string& headerTitle,
             }
             else {
                 subInfo = "ID:" + games[gameCursor].fullTitleId;
+                if (isSearchMode) {
+                    //subInfo += "  Slot:" + games[gameCursor].slotName;
+                }
             }
 
-            // 3. 根据是否包含 +Luma 动态调整右侧标签起始坐标，避免截断和重叠
-            int extraX = games[gameCursor].hasLuma ? 260 : 326;
-            int subMaxX = extra.empty() ? 388 : (extraX - 6);
+            int subMaxX = extra.empty() ? 388 : 342;
             drawMedText(fb, 10, 201, subInfo, COL_GRAY, subMaxX);
             if (!extra.empty()) {
-                drawMedText(fb, extraX, 201, extra, COL_YELLOW, 390);
+                drawMedText(fb, 326, 201, extra, COL_YELLOW, 390);
             }
         }
 
@@ -1721,6 +1777,7 @@ void renderGamesUI(const std::string& headerTitle,
     gfxFlushBuffers();
     gfxSwapBuffers();
 }
+
 
 //8
 enum AppScreen {
@@ -1972,7 +2029,10 @@ int main(int argc, char* argv[]) {
                     }
                 }
                 else if (isActiveSlot && (kDown & KEY_X) && !slotGames.empty()) {
-                    ///////
+                    if (!slotGames[gameCursor].lumaChecked) {
+                        slotGames[gameCursor].hasLuma = lumaTitleDirHasOtherEntries(slotGames[gameCursor].fullTitleId);
+                        slotGames[gameCursor].lumaChecked = true;
+                    }
                     confirmDelete = true;
                     gameStatusMsg.clear();
                     renderGamesUI(inspectSlot, slotGames, gameCursor, false, isActiveSlot, currentSlot, activeSortMode, confirmDelete, gameStatusMsg);
