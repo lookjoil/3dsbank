@@ -1427,17 +1427,14 @@ bool hasLumaPatchInDir(const std::string& titleDir) {
     if (fileExists((titleDir + "/code.ips").c_str())) return true;
     return false;
 }
-
 bool lumaTitleDirHasOtherEntries(const std::string& titleId) {
     std::string upperTid = toUpperStr(titleId);
+    if (dirExists(("sdmc:/luma/titles/" + upperTid + "/romfs").c_str())) return true;
     std::string lowerTid = toLowerStr(titleId);
-
-    if (hasLumaPatchInDir("sdmc:/luma/titles/" + upperTid)) return true;
-    if (upperTid != lowerTid) {
-        if (hasLumaPatchInDir("sdmc:/luma/titles/" + lowerTid)) return true;
-    }
+    if (upperTid != lowerTid && dirExists(("sdmc:/luma/titles/" + lowerTid + "/romfs").c_str())) return true;
     return false;
 }
+
 
 // 仅删除指定 TitleID 目录下的 romfs 目录（及 code.bin / code.ips），天然保留 locale.txt
 bool cleanLumaPatchInDir(const std::string& titleDir) {
@@ -1662,12 +1659,6 @@ void renderGamesUI(const std::string& headerTitle,
     }
 
     drawRect(fb, 8, 195, 384, 1, COL_GRAY);
-
-    // 光标移动到当前条目时，懒加载检测该游戏是否有 Luma 补丁（仅需 stat，无卡顿）
-    if (!games.empty() && isActiveSlot && !games[gameCursor].lumaChecked) {
-        games[gameCursor].hasLuma = lumaTitleDirHasOtherEntries(games[gameCursor].fullTitleId);
-        games[gameCursor].lumaChecked = true;
-    }
 
     if (confirmDelete && !games.empty()) {
         std::string extra;
