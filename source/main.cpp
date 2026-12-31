@@ -1421,6 +1421,7 @@ void cleanLumaTitleDir(u64 titleId) {
 }
 
 bool deleteTitleOptions(u64 titleId, int mode, std::string& msg) {
+    //0: All; 1: Title & Ticket; 2: Title; 3: Updates; 4: DLC; 5: Luma
     if (mode == 2) {
         Result resTitle = AM_DeleteTitle(MEDIATYPE_SD, titleId);
         if (R_FAILED(resTitle)) {
@@ -1432,7 +1433,28 @@ bool deleteTitleOptions(u64 titleId, int mode, std::string& msg) {
         msg = "Deleted Title (Ticket Kept)!";
         return true;
     }
-
+    
+    u64 lowId = titleId & 0x00000000FFFFFFFFULL;
+    u64 updateTid = 0x0004000E00000000ULL | lowId;
+    u64 dlcTid = 0x0004008C00000000ULL | lowId;
+    if (mode == 3) {
+        AM_DeleteTitle(MEDIATYPE_SD, updateTid);
+        AM_DeleteTicket(updateTid);
+        msg = "Deleted Updates!";
+        return true;
+    }
+    if (mode == 4) {        
+        AM_DeleteTitle(MEDIATYPE_SD, dlcTid);
+        AM_DeleteTicket(dlcTid);
+        msg = "Deleted DLC!";
+        return true;
+    }
+    if (mode == 5) {
+        cleanLumaTitleDir(titleId);
+        msg = "Cleaned Luma!";
+        return true;
+    }
+    
     Result resTitle = AM_DeleteTitle(MEDIATYPE_SD, titleId);
     Result resTicket = AM_DeleteTicket(titleId);
     if (R_FAILED(resTitle) && R_FAILED(resTicket)) {
@@ -1443,10 +1465,6 @@ bool deleteTitleOptions(u64 titleId, int mode, std::string& msg) {
     }
 
     if (mode == 0) {
-        u64 lowId = titleId & 0x00000000FFFFFFFFULL;
-        u64 updateTid = 0x0004000E00000000ULL | lowId;
-        u64 dlcTid = 0x0004008C00000000ULL | lowId;
-
         AM_DeleteTitle(MEDIATYPE_SD, updateTid);
         AM_DeleteTicket(updateTid);
 
@@ -1594,7 +1612,7 @@ void renderGamesUI(const std::string& headerTitle,
         if (!extra.empty()) {
             drawMedText(fb, 326, 201, extra, COL_YELLOW, 390);
         }
-        drawMedText(fb, 10, 221, "[X]All [Y]Title & Ticket [A]Title [B]Cancel", COL_RED, 390);
+        drawMedText(fb, 10, 221, "[X]All [Y]TitleTicket [A]Title [L]U [R]D [S]L [B]Cancel", COL_RED, 390);
     }
     else {
         if (!games.empty()) {
@@ -1792,6 +1810,9 @@ int main(int argc, char* argv[]) {
                     int delMode = 0;
                     if (kDown & KEY_Y) delMode = 1;
                     else if (kDown & KEY_A) delMode = 2;
+                    else if (kDown & KEY_LEFT) delMode = 3;
+                    else if (kDown & KEY_RIGHT) delMode = 4;
+                    else if (kDown & KEY_SELECT) delMode = 5;
 
                     confirmDelete = false;
                     gameStatusMsg = "Deleting, please wait...";
