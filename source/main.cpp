@@ -1643,20 +1643,30 @@ void renderGamesUI(const std::string& headerTitle,
 
     if (confirmDelete && !games.empty()) {
         std::string extra;
-        if (games[gameCursor].hasUpdate) extra += "+U";
-        if (games[gameCursor].hasDlc)    extra += " +D";
-
+        std::string medText;
+        medText+="[X]All [Y]TitleTicket [A]Title";
+        if (games[gameCursor].hasUpdate) 
+        {
+            extra += "+U";
+            medText += " [L]U";
+        }
+        if (games[gameCursor].hasDlc)
+        {
+            extra += " +D";
+            medText += " [R]D";
+        }
+        if(lumaTitleDirHasOtherEntries(games[gameCursor].fullTitleId))
+        {
+            extra += " +Luma";
+            medText += " [S]Luma";
+        }
+        medText+=" [B]Cancel";
+        
         int subMaxX = extra.empty() ? 388 : 342;
         drawMedText(fb, 10, 201, "ID:" + games[gameCursor].fullTitleId, COL_YELLOW, subMaxX);
         if (!extra.empty()) {
-            drawMedText(fb, 326, 201, extra, COL_YELLOW, 390);
+            drawMedText(fb, 260, 201, extra, COL_YELLOW, 390);
         }
-        std::string medText;
-        medText+="[X]All [Y]TitleTicket [A]Title";
-        if (games[gameCursor].hasUpdate) medText += " [L]U";
-        if (games[gameCursor].hasDlc) medText += " [R]D";
-        if(lumaTitleDirHasOtherEntries(games[gameCursor].fullTitleId)) medText += " [S]Luma";
-        medText+=" [B]Cancel";
         drawMedText(fb, 10, 221, medText, COL_RED, 390);
     }
     else {
