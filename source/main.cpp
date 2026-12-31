@@ -1376,43 +1376,104 @@ bool launchTitle(u64 titleId, std::string& msg) {
     }
     return true;
 }
+// 将 "sdmc:/luma/titles/..." 转换为 FSUSER 所需的 "/luma/titles/..." 相对路径
+std::string toSdmcRelPath(const std::string& fullPath) {
+    if (fullPath.rfind("sdmc:", 0) == 0) {
+        return fullPath.substr(5);
+    }
+    return fullPath;
+}
+
+// 递归删除整个目录（优先使用 libctru 原生底层递归删除）
+void deleteDirRecursivelyFast(const std::string& dirPath) {
+    if (!dirExists(dirPath.c_str())) return;
+
+    FS_Archive sdmcArchive = 0;
+    if (R_SUCCEEDED(FSUSER_OpenArchive(&sdmcArchive, ARCHIVE_SDMC, fsMakePath(PATH_EMPTY, "")))) {
+        std::string relPath = toSdmcRelPath(dirPath);
+        FSUSER_DeleteDirectoryRecursively(sdmcArchive, fsMakePath(PATH_ASCII, relPath.c_str()));
+        FSUSER_CloseArchive(sdmcArchive);
+    }
+
+    // 兜底：如果原生接口未删干净，再用标准 POSIX 递归清理
+    if (dirExists(dirPath.c_str())) {
+        DIR* dir = opendir(dirPath.c_str());
+        if (dir) {
+            struct dirent* ent;
+            while ((ent = readdir(dir)) != nullptr) {
+                std::string name = ent->d_name;
+                if (name == "." || name == "..") continue;
+                std::string subPath = dirPath + "/" + name;
+                struct stat st;
+                if (stat(subPath.c_str(), &st) == 0 && S_ISDIR(st.st_mode)) {
+                    deleteDirRecursivelyFast(subPath);
+                } else {
+                    unlink(subPath.c_str());
+                }
+            }
+            closedir(dir);
+            rmdir(dirPath.c_str());
+        }
+    }
+}
 
 bool cleanDirExceptLocale(const std::string& dirPath, bool keepLocale) {
-    DIR* dir = opendir(dirPath.c_str());
-    if (!dir) return false;
+    if (!dirExists(dirPath.c_str())) return false;
 
-    bool keptAny = false;
-    struct dirent* ent;
-    while ((ent = readdir(dir)) != nullptr) {
-        std::string name = ent->d_name;
-        if (name == "." || name == "..") continue;
+    bool hasLocale = false;
+    std::string actualLocaleName = "locale.txt";
+    std::vector<u8> localeData;
 
-        std::string fullPath = dirPath + "/" + name;
-
-        if (keepLocale) {
-            std::string lowerName = toLowerStr(name);
-            if (lowerName == "locale.txt") {
-                keptAny = true;
-                continue;
+    // 1. 先检查并读取 locale.txt 内容（不区分大小写）
+    if (keepLocale) {
+        DIR* dir = opendir(dirPath.c_str());
+        if (dir) {
+            struct dirent* ent;
+            while ((ent = readdir(dir)) != nullptr) {
+                std::string name = ent->d_name;
+                if (toLowerStr(name) == "locale.txt") {
+                    actualLocaleName = name;
+                    std::string localeFullPath = dirPath + "/" + name;
+                    FILE* f = fopen(localeFullPath.c_str(), "rb");
+                    if (f) {
+                        fseek(f, 0, SEEK_END);
+                        long sz = ftell(f);
+                        fseek(f, 0, SEEK_SET);
+                        if (sz >= 0 && sz <= 64 * 1024) {
+                            localeData.resize((size_t)sz);
+                            if (sz > 0) {
+                                fread(localeData.data(), 1, (size_t)sz, f);
+                            }
+                            hasLocale = true;
+                        }
+                        fclose(f);
+                    }
+                    break;
+                }
             }
-        }
-
-        struct stat st;
-        if (stat(fullPath.c_str(), &st) == 0 && S_ISDIR(st.st_mode)) {
-            cleanDirExceptLocale(fullPath, false);
-            rmdir(fullPath.c_str());
-        }
-        else {
-            unlink(fullPath.c_str());
+            closedir(dir);
         }
     }
-    closedir(dir);
 
-    if (!keptAny) {
-        rmdir(dirPath.c_str());
+    // 2. 一次性高速删除整个目录
+    deleteDirRecursivelyFast(dirPath);
+
+    // 3. 如果原本有 locale.txt，重建目录并写回文件
+    if (hasLocale) {
+        ensureDirRecursive(dirPath);
+        std::string localeFullPath = dirPath + "/" + actualLocaleName;
+        FILE* f = fopen(localeFullPath.c_str(), "wb");
+        if (f) {
+            if (!localeData.empty()) {
+                fwrite(localeData.data(), 1, localeData.size(), f);
+            }
+            fclose(f);
+        }
     }
+
     return true;
 }
+
 #include <stdbool.h>
 #include <string.h>
 #include <dirent.h>
