@@ -1415,54 +1415,80 @@ Result deleteDirKernelFast(const std::string& dirPath) {
     return res;
 }
 
-bool cleanDirExceptLocale(const std::string& dirPath, bool keepLocale) {
-    if (!dirExists(dirPath.c_str())) return true;
+// 辅助函数：从指定目录读取 locale.txt（不区分大小写）
+bool readLocaleFromDir(const std::string& dirPath, std::string& outFileName, std::vector<u8>& outData) {
+    DIR* dir = opendir(dirPath.c_str());
+    if (!dir) return false;
+
+    bool found = false;
+    struct dirent* ent;
+    while ((ent = readdir(dir)) != nullptr) {
+        std::string name = ent->d_name;
+        if (toLowerStr(name) == "locale.txt") {
+            outFileName = name;
+            std::string localeFullPath = dirPath + "/" + name;
+            FILE* f = fopen(localeFullPath.c_str(), "rb");
+            if (f) {
+                fseek(f, 0, SEEK_END);
+                long sz = ftell(f);
+                fseek(f, 0, SEEK_SET);
+                if (sz >= 0 && sz <= 64 * 1024) {
+                    outData.resize((size_t)sz);
+                    if (sz > 0) fread(outData.data(), 1, (size_t)sz, f);
+                    found = true;
+                }
+                fclose(f);
+            }
+            break;
+        }
+    }
+    closedir(dir);
+    return found;
+}
+
+bool cleanLumaTitleDir(u64 titleId) {
+    char upperTid[32];
+    char lowerTid[32];
+    snprintf(upperTid, sizeof(upperTid), "%016llX", (unsigned long long)titleId);
+    snprintf(lowerTid, sizeof(lowerTid), "%016llx", (unsigned long long)titleId);
+
+    std::string upperDir = std::string("sdmc:/luma/titles/") + upperTid;
+    std::string lowerDir = std::string("sdmc:/luma/titles/") + lowerTid;
 
     bool hasLocale = false;
     std::string actualLocaleName = "locale.txt";
     std::vector<u8> localeData;
 
-    // 1. 先检查并读取 locale.txt 内容（立刻关闭所有句柄，防止占用锁）
-    if (keepLocale) {
-        DIR* dir = opendir(dirPath.c_str());
-        if (dir) {
-            struct dirent* ent;
-            while ((ent = readdir(dir)) != nullptr) {
-                std::string name = ent->d_name;
-                if (toLowerStr(name) == "locale.txt") {
-                    actualLocaleName = name;
-                    std::string localeFullPath = dirPath + "/" + name;
-                    FILE* f = fopen(localeFullPath.c_str(), "rb");
-                    if (f) {
-                        fseek(f, 0, SEEK_END);
-                        long sz = ftell(f);
-                        fseek(f, 0, SEEK_SET);
-                        if (sz >= 0 && sz <= 64 * 1024) {
-                            localeData.resize((size_t)sz);
-                            if (sz > 0) fread(localeData.data(), 1, (size_t)sz, f);
-                            hasLocale = true;
-                        }
-                        fclose(f);
-                    }
-                    break;
-                }
-            }
-            closedir(dir);
-        }
+    // 1. 尝试从大写目录或小写目录读取 locale.txt
+    if (dirExists(upperDir.c_str())) {
+        hasLocale = readLocaleFromDir(upperDir, actualLocaleName, localeData);
+    }
+    if (!hasLocale && upperDir != lowerDir && dirExists(lowerDir.c_str())) {
+        hasLocale = readLocaleFromDir(lowerDir, actualLocaleName, localeData);
     }
 
-    // 2. 直接调用内核级递归秒删（绝对不走慢速 unlink 循环）
-    Result res = deleteDirKernelFast(dirPath);
-    if (R_FAILED(res)) {
+    // 2. 内核级秒删可能存在的目录
+    bool ok1 = true;
+    bool ok2 = true;
+    if (dirExists(upperDir.c_str())) {
+        ok1 = R_SUCCEEDED(deleteDirKernelFast(upperDir));
+    }
+    if (upperDir != lowerDir && dirExists(lowerDir.c_str())) {
+        ok2 = R_SUCCEEDED(deleteDirKernelFast(lowerDir));
+    }
+
+    if (!ok1 || !ok2) {
         return false;
     }
 
-    // 3. 若原本有 locale.txt，重建空目录并写回
+    // 3. 如果原本有 locale.txt，统一使用全大写 TitleID 目录重建并写入
     if (hasLocale) {
-        ensureDirRecursive(dirPath);
-        FILE* f = fopen((dirPath + "/" + actualLocaleName).c_str(), "wb");
+        ensureDirRecursive(upperDir);
+        FILE* f = fopen((upperDir + "/" + actualLocaleName).c_str(), "wb");
         if (f) {
-            if (!localeData.empty()) fwrite(localeData.data(), 1, localeData.size(), f);
+            if (!localeData.empty()) {
+                fwrite(localeData.data(), 1, localeData.size(), f);
+            }
             fclose(f);
         }
     }
@@ -1470,29 +1496,6 @@ bool cleanDirExceptLocale(const std::string& dirPath, bool keepLocale) {
     return true;
 }
 
-
-#include <stdbool.h>
-#include <string.h>
-#include <dirent.h>
-
-bool checkLumaTitleDir(const std::string& dirPath) {
-    DIR* dir = opendir(dirPath.c_str());
-    if (!dir) return false;
-
-    struct dirent* entry;
-    while ((entry = readdir(dir)) != nullptr) {
-        std::string name = entry->d_name;
-        if (name == "." || name == "..") continue;
-
-        if (toLowerStr(name) != "locale.txt") {
-            closedir(dir);
-            return true;
-        }
-    }
-
-    closedir(dir);
-    return false;
-}
 
 bool lumaTitleDirHasOtherEntries(const std::string& titleId) {
     std::string upperTid = toUpperStr(titleId);
