@@ -1407,6 +1407,45 @@ bool cleanDirExceptLocale(const std::string& dirPath, bool keepLocale) {
     }
     return true;
 }
+#include <stdbool.h>
+#include <string.h>
+#include <dirent.h>
+
+void lumaTitleDirHasOtherEntries(u64 titleId) {
+    char upperTid[32];
+    char lowerTid[32];
+    snprintf(upperTid, sizeof(upperTid), "%016llX", (unsigned long long)titleId);
+    snprintf(lowerTid, sizeof(lowerTid), "%016llx", (unsigned long long)titleId);
+
+    if(checkLumaTitleDir(std::string("sdmc:/luma/titles/") + upperTid)) return true;
+    if (strcmp(upperTid, lowerTid) != 0) {
+        if(checkLumaTitleDir(std::string("sdmc:/luma/titles/") + lowerTid) return true;
+    }
+    return false;
+}
+bool checkLumaTitleDir(const char *dirPath) {
+    DIR *dir = opendir(dirPath);
+    if (dir == NULL) {
+        return false; // 目录无法打开或不存在
+    }
+
+    struct dirent *entry;
+    while ((entry = readdir(dir)) != NULL) {
+        // 跳过当前目录 "." 和上级目录 ".."
+        if (strcmp(entry->d_name, ".") == 0 || strcmp(entry->d_name, "..") == 0) {
+            continue;
+        }
+
+        // 如果发现任何名字不是 "locale.txt" 的文件或子目录，立即返回 true
+        if (strcmp(entry->d_name, "locale.txt") != 0) {
+            closedir(dir);
+            return true;
+        }
+    }
+
+    closedir(dir);
+    return false;
+}
 
 void cleanLumaTitleDir(u64 titleId) {
     char upperTid[32];
@@ -1612,7 +1651,13 @@ void renderGamesUI(const std::string& headerTitle,
         if (!extra.empty()) {
             drawMedText(fb, 326, 201, extra, COL_YELLOW, 390);
         }
-        drawMedText(fb, 10, 221, "[X]All [Y]TitleTicket [A]Title [L]U [R]D [S]L [B]Cancel", COL_RED, 390);
+        std::string medText;
+        medText+="[X]All [Y]TitleTicket [A]Title";
+        if (games[gameCursor].hasUpdate) medText += " [L]U";
+        if (games[gameCursor].hasDlc) medText += " [R]D";
+        if(lumaTitleDirHasOtherEntries(games[gameCursor].fullTitleId)) medText += " [S]Luma";
+        medText+=" [B]Cancel";
+        drawMedText(fb, 10, 221, medText, COL_RED, 390);
     }
     else {
         if (!games.empty()) {
