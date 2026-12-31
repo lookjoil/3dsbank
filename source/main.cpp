@@ -1422,20 +1422,35 @@ bool fileExists(const char* path) {
 }
 
 // 检查单个 TitleID 目录下是否存在 romfs（或 code.bin / code.ips）补丁
-bool hasLumaPatchInDir(const std::string& titleDir) {
-    if (dirExists((titleDir + "/romfs").c_str())) return true;
-    //if (fileExists((titleDir + "/code.bin").c_str())) return true;
-    //if (fileExists((titleDir + "/code.ips").c_str())) return true;
+
+bool checkLumaTitleDir(const std::string& dirPath) {
+    DIR* dir = opendir(dirPath.c_str());
+    if (!dir) return false;
+
+    struct dirent* entry;
+    while ((entry = readdir(dir)) != nullptr) {
+        std::string name = entry->d_name;
+        if (name == "." || name == "..") continue;
+
+        if (toLowerStr(name) != "locale.txt") {
+            closedir(dir);
+            return true;
+        }
+    }
+
+    closedir(dir);
     return false;
 }
 bool lumaTitleDirHasOtherEntries(const std::string& titleId) {
     std::string upperTid = toUpperStr(titleId);
-    if (dirExists(("sdmc:/luma/titles/" + upperTid + "/romfs").c_str())) return true;
     std::string lowerTid = toLowerStr(titleId);
-    if (upperTid != lowerTid && dirExists(("sdmc:/luma/titles/" + lowerTid + "/romfs").c_str())) return true;
+
+    if (checkLumaTitleDir("sdmc:/luma/titles/" + upperTid)) return true;
+    if (upperTid != lowerTid) {
+        if (checkLumaTitleDir("sdmc:/luma/titles/" + lowerTid)) return true;
+    }
     return false;
 }
-
 
 // 仅删除指定 TitleID 目录下的 romfs 目录（及 code.bin / code.ips），天然保留 locale.txt
 bool cleanLumaPatchInDir(const std::string& titleDir) {
