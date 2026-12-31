@@ -1411,39 +1411,16 @@ bool cleanDirExceptLocale(const std::string& dirPath, bool keepLocale) {
 #include <string.h>
 #include <dirent.h>
 
-bool lumaTitleDirHasOtherEntries(const std::string& titleId) {
-    char upperTid[32];
-    char lowerTid[32];
+bool checkLumaTitleDir(const std::string& dirPath) {
+    DIR* dir = opendir(dirPath.c_str());
+    if (!dir) return false;
 
-    snprintf(upperTid, sizeof(upperTid), "%s", titleId.c_str());
-    snprintf(lowerTid, sizeof(lowerTid), "%s", titleId.c_str());
+    struct dirent* entry;
+    while ((entry = readdir(dir)) != nullptr) {
+        std::string name = entry->d_name;
+        if (name == "." || name == "..") continue;
 
-    for (int i = 0; upperTid[i] != '\0'; i++) {
-        upperTid[i] = (char)std::toupper((unsigned char)upperTid[i]);
-        lowerTid[i] = (char)std::tolower((unsigned char)lowerTid[i]);
-    }
-
-    if (checkLumaTitleDir(std::string("sdmc:/luma/titles/") + upperTid)) return true;
-    if (std::strcmp(upperTid, lowerTid) != 0) {
-        if (checkLumaTitleDir(std::string("sdmc:/luma/titles/") + lowerTid)) return true;
-    }
-    return false;
-}
-bool checkLumaTitleDir(const char *dirPath) {
-    DIR *dir = opendir(dirPath);
-    if (dir == NULL) {
-        return false; // 目录无法打开或不存在
-    }
-
-    struct dirent *entry;
-    while ((entry = readdir(dir)) != NULL) {
-        // 跳过当前目录 "." 和上级目录 ".."
-        if (strcmp(entry->d_name, ".") == 0 || strcmp(entry->d_name, "..") == 0) {
-            continue;
-        }
-
-        // 如果发现任何名字不是 "locale.txt" 的文件或子目录，立即返回 true
-        if (strcmp(entry->d_name, "locale.txt") != 0) {
+        if (toLowerStr(name) != "locale.txt") {
             closedir(dir);
             return true;
         }
@@ -1452,6 +1429,18 @@ bool checkLumaTitleDir(const char *dirPath) {
     closedir(dir);
     return false;
 }
+
+bool lumaTitleDirHasOtherEntries(const std::string& titleId) {
+    std::string upperTid = toUpperStr(titleId);
+    std::string lowerTid = toLowerStr(titleId);
+
+    if (checkLumaTitleDir("sdmc:/luma/titles/" + upperTid)) return true;
+    if (upperTid != lowerTid) {
+        if (checkLumaTitleDir("sdmc:/luma/titles/" + lowerTid)) return true;
+    }
+    return false;
+}
+
 
 void cleanLumaTitleDir(u64 titleId) {
     char upperTid[32];
@@ -1866,13 +1855,18 @@ int main(int argc, char* argv[]) {
         else if (screen == SCREEN_GAMES) {
             bool isActiveSlot = (inspectSlot == currentSlot);
 
-            if (confirmDelete && isActiveSlot) {
-                if (kDown & (KEY_X | KEY_Y | KEY_A)) {
+            if (confirmDelete && isActiveSlot && !slotGames.empty()) {
+                u32 validDelKeys = KEY_X | KEY_Y | KEY_A;
+                if (slotGames[gameCursor].hasUpdate) validDelKeys |= KEY_L;
+                if (slotGames[gameCursor].hasDlc)    validDelKeys |= KEY_R;
+                if (lumaTitleDirHasOtherEntries(slotGames[gameCursor].fullTitleId)) validDelKeys |= KEY_SELECT;
+
+                if (kDown & validDelKeys) {
                     int delMode = 0;
                     if (kDown & KEY_Y) delMode = 1;
                     else if (kDown & KEY_A) delMode = 2;
-                    else if (kDown & KEY_LEFT) delMode = 3;
-                    else if (kDown & KEY_RIGHT) delMode = 4;
+                    else if (kDown & KEY_L) delMode = 3;
+                    else if (kDown & KEY_R) delMode = 4;
                     else if (kDown & KEY_SELECT) delMode = 5;
 
                     confirmDelete = false;
@@ -1880,9 +1874,17 @@ int main(int argc, char* argv[]) {
                     renderGamesUI(inspectSlot, slotGames, gameCursor, false, isActiveSlot, currentSlot, activeSortMode, confirmDelete, gameStatusMsg);
                     gspWaitForVBlank();
 
-                    if (!slotGames.empty() && deleteTitleOptions(slotGames[gameCursor].titleId, delMode, gameStatusMsg)) {
-                        slotGames.erase(slotGames.begin() + gameCursor);
-                        if (gameCursor >= (int)slotGames.size() && gameCursor > 0) gameCursor--;
+                    if (deleteTitleOptions(slotGames[gameCursor].titleId, delMode, gameStatusMsg)) {
+                        if (delMode == 0 || delMode == 1 || delMode == 2) {
+                            slotGames.erase(slotGames.begin() + gameCursor);
+                            if (gameCursor >= (int)slotGames.size() && gameCursor > 0) gameCursor--;
+                        }
+                        else if (delMode == 3) {
+                            slotGames[gameCursor].hasUpdate = false;
+                        }
+                        else if (delMode == 4) {
+                            slotGames[gameCursor].hasDlc = false;
+                        }
                     }
                     renderGamesUI(inspectSlot, slotGames, gameCursor, false, isActiveSlot, currentSlot, activeSortMode, confirmDelete, gameStatusMsg);
                 }
