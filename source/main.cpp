@@ -1445,7 +1445,9 @@ bool readLocaleFromDir(const std::string& dirPath, std::string& outFileName, std
     closedir(dir);
     return found;
 }
-
+#include <stdbool.h>
+#include <string.h>
+#include <dirent.h>
 bool cleanLumaTitleDir(u64 titleId) {
     char upperTid[32];
     char lowerTid[32];
