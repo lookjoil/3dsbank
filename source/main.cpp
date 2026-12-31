@@ -1444,6 +1444,36 @@ bool lumaTitleDirHasOtherEntries(const std::string& titleId) {
     }
     return false;
 }
+// 辅助函数：从指定目录读取 locale.txt（不区分大小写）
+bool readLocaleFromDir(const std::string& dirPath, std::string& outFileName, std::vector<u8>& outData) {
+    DIR* dir = opendir(dirPath.c_str());
+    if (!dir) return false;
+
+    bool found = false;
+    struct dirent* ent;
+    while ((ent = readdir(dir)) != nullptr) {
+        std::string name = ent->d_name;
+        if (toLowerStr(name) == "locale.txt") {
+            outFileName = name;
+            std::string localeFullPath = dirPath + "/" + name;
+            FILE* f = fopen(localeFullPath.c_str(), "rb");
+            if (f) {
+                fseek(f, 0, SEEK_END);
+                long sz = ftell(f);
+                fseek(f, 0, SEEK_SET);
+                if (sz >= 0 && sz <= 64 * 1024) {
+                    outData.resize((size_t)sz);
+                    if (sz > 0) fread(outData.data(), 1, (size_t)sz, f);
+                    found = true;
+                }
+                fclose(f);
+            }
+            break;
+        }
+    }
+    closedir(dir);
+    return found;
+}
 
 bool cleanLumaTitleDir(u64 titleId) {
     char upperTid[32];
