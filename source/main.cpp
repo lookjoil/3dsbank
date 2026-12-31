@@ -1655,7 +1655,7 @@ void renderGamesUI(const std::string& headerTitle,
             extra += " +D";
             medText += " [R]D";
         }
-        if(lumaTitleDirHasOtherEntries(games[gameCursor].fullTitleId))
+        if(lumaTitleDirHasOtherEntries(games[gameCursor].titleId))
         {
             extra += " +Luma";
             medText += " [S]Luma";
