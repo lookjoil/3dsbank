@@ -61,6 +61,7 @@ struct GameItem {
     bool hasUpdate;
     bool hasDlc;
     bool hasLuma;
+    bool lumaChecked;
     bool hasIcon;
     u16 smallIcon[24 * 24];
 };
@@ -1131,7 +1132,8 @@ std::vector<GameItem> scanSlotGamesWithCache(const std::string& slotName,
         item.installIndex = idx;
         item.hasUpdate = (updateIds.count(lowId) > 0);
         item.hasDlc = (dlcIds.count(lowId) > 0);
-        item.hasLuma = isActiveSlot ? lumaTitleDirHasOtherEntries(fullIdStr) : false;
+        item.hasLuma = false;
+        item.lumaChecked = false;
         item.hasIcon = false;
         memset(item.smallIcon, 0, sizeof(item.smallIcon));
 
@@ -1966,6 +1968,10 @@ int main(int argc, char* argv[]) {
                     }
                 }
                 else if (isActiveSlot && (kDown & KEY_X) && !slotGames.empty()) {
+                    if (!slotGames[gameCursor].lumaChecked) {
+                        slotGames[gameCursor].hasLuma = lumaTitleDirHasOtherEntries(slotGames[gameCursor].fullTitleId);
+                        slotGames[gameCursor].lumaChecked = true;
+                    }
                     confirmDelete = true;
                     gameStatusMsg.clear();
                     renderGamesUI(inspectSlot, slotGames, gameCursor, false, isActiveSlot, currentSlot, activeSortMode, confirmDelete, gameStatusMsg);
