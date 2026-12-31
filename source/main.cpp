@@ -1416,40 +1416,58 @@ void deleteDirPosixSafe(const std::string& dirPath) {
     rmdir(dirPath.c_str());
 }
 
-// 高速删除整个目录（对齐 FBI 的 FSUSER_DeleteDirectoryRecursively 调用方式）
-Result deleteDirRecursivelyFast(const std::string& dirPath) {
-    if (!dirExists(dirPath.c_str())) return 0;
+// 带屏幕实时进度显示的快速递归删除（每删 20 个文件刷新一次底栏，绝不假死）
+void deleteDirWithProgress(const std::string& dirPath, int& deletedCount) {
+    DIR* dir = opendir(dirPath.c_str());
+    if (!dir) return;
 
-    std::string relPath = toSdmcRelPath(dirPath);
-    // 去掉末尾可能多余的 '/'
-    while (relPath.size() > 1 && relPath.back() == '/') {
-        relPath.pop_back();
+    std::vector<std::string> subDirs;
+    std::vector<std::string> files;
+
+    struct dirent* ent;
+    while ((ent = readdir(dir)) != nullptr) {
+        std::string name = ent->d_name;
+        if (name == "." || name == "..") continue;
+        std::string fullPath = dirPath + "/" + name;
+        struct stat st;
+        if (stat(fullPath.c_str(), &st) == 0 && S_ISDIR(st.st_mode)) {
+            subDirs.push_back(fullPath);
+        } else {
+            files.push_back(fullPath);
+        }
+    }
+    closedir(dir);
+
+    for (const auto& f : files) {
+        unlink(f.c_str());
+        deletedCount++;
+        if (deletedCount % 20 == 0) {
+            u8* fb = gfxGetFramebuffer(GFX_TOP, GFX_LEFT, nullptr, nullptr);
+            if (fb) {
+                drawRect(fb, 8, 218, 384, 20, COL_BG);
+                char prog[64];
+                snprintf(prog, sizeof(prog), "Cleaning Luma... (%d files)", deletedCount);
+                drawMedText(fb, 10, 221, prog, COL_YELLOW, 390);
+                gfxFlushBuffers();
+                gfxSwapBuffers();
+            }
+        }
     }
 
-    // 分配足够大的 UTF-16 缓冲区并清零，使用 libctru 官方 fsMakePath(PATH_UTF16, ...) 自动计算长度
-    std::vector<u16> u16Buf(relPath.size() * 2 + 4, 0);
-    ssize_t units = utf8_to_utf16(u16Buf.data(), (const uint8_t*)relPath.c_str(), u16Buf.size() - 1);
-    if (units <= 0) return -1;
-    u16Buf[units] = 0;
-
-    FS_Archive sdmcArchive = 0;
-    Result res = FSUSER_OpenArchive(&sdmcArchive, ARCHIVE_SDMC, fsMakePath(PATH_EMPTY, ""));
-    if (R_SUCCEEDED(res)) {
-        // 使用 fsMakePath(PATH_UTF16, ...) 保证 size 与内核预期完全一致
-        res = FSUSER_DeleteDirectoryRecursively(sdmcArchive, fsMakePath(PATH_UTF16, u16Buf.data()));
-        FSUSER_CloseArchive(sdmcArchive);
+    for (const auto& d : subDirs) {
+        deleteDirWithProgress(d, deletedCount);
     }
-    return res;
+    rmdir(dirPath.c_str());
 }
 
-bool cleanDirExceptLocale(const std::string& dirPath, bool keepLocale, std::string* outErr = nullptr) {
+bool cleanDirExceptLocale(const std::string& dirPath, bool keepLocale) {
     if (!dirExists(dirPath.c_str())) return true;
 
     bool hasLocale = false;
     std::string actualLocaleName = "locale.txt";
     std::vector<u8> localeData;
 
-    // 1. 先检查并读取 locale.txt 内容（确保读完立刻 fclose 关闭句柄）
+    // 1. 先检查并读取 locale.txt 内容
     if (keepLocale) {
         DIR* dir = opendir(dirPath.c_str());
         if (dir) {
@@ -1466,9 +1484,7 @@ bool cleanDirExceptLocale(const std::string& dirPath, bool keepLocale, std::stri
                         fseek(f, 0, SEEK_SET);
                         if (sz >= 0 && sz <= 64 * 1024) {
                             localeData.resize((size_t)sz);
-                            if (sz > 0) {
-                                fread(localeData.data(), 1, (size_t)sz, f);
-                            }
+                            if (sz > 0) fread(localeData.data(), 1, (size_t)sz, f);
                             hasLocale = true;
                         }
                         fclose(f);
@@ -1480,33 +1496,25 @@ bool cleanDirExceptLocale(const std::string& dirPath, bool keepLocale, std::stri
         }
     }
 
-    // 2. 一次性内核级递归删除整个目录
-    Result res = deleteDirRecursivelyFast(dirPath);
-    if (R_FAILED(res)) {
-        if (outErr) {
-            char buf[64];
-            snprintf(buf, sizeof(buf), "Luma Del Err: %08lX", res);
-            *outErr = std::string(buf);
-        }
-        return false;
-    }
-
-    // 3. 如果原本有 locale.txt，重建目录并写回文件
-    if (hasLocale) {
+    // 2. 先瞬间重命名移走目录，确保即便中途断电原游戏目录也已干净
+    std::string trashPath = dirPath + "_tmpdel";
+    if (rename(dirPath.c_str(), trashPath.c_str()) != 0) {
+        trashPath = dirPath; // 重命名失败则原地删除
+    } else if (hasLocale) {
+        // 立刻重建原目录并写回 locale.txt
         ensureDirRecursive(dirPath);
-        std::string localeFullPath = dirPath + "/" + actualLocaleName;
-        FILE* f = fopen(localeFullPath.c_str(), "wb");
+        FILE* f = fopen((dirPath + "/" + actualLocaleName).c_str(), "wb");
         if (f) {
-            if (!localeData.empty()) {
-                fwrite(localeData.data(), 1, localeData.size(), f);
-            }
+            if (!localeData.empty()) fwrite(localeData.data(), 1, localeData.size(), f);
             fclose(f);
         }
     }
 
+    // 3. 删除临时目录并实时刷新进度数字
+    int deletedCount = 0;
+    deleteDirWithProgress(trashPath, deletedCount);
     return true;
 }
-
 
 #include <stdbool.h>
 #include <string.h>
