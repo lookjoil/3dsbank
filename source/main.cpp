@@ -1415,39 +1415,36 @@ Result deleteDirKernelFast(const std::string& dirPath) {
     return res;
 }
 
-// 辅助函数：从指定目录读取 locale.txt（不区分大小写）
-bool readLocaleFromDir(const std::string& dirPath, std::string& outFileName, std::vector<u8>& outData) {
+bool checkLumaTitleDir(const std::string& dirPath) {
     DIR* dir = opendir(dirPath.c_str());
     if (!dir) return false;
 
-    bool found = false;
-    struct dirent* ent;
-    while ((ent = readdir(dir)) != nullptr) {
-        std::string name = ent->d_name;
-        if (toLowerStr(name) == "locale.txt") {
-            outFileName = name;
-            std::string localeFullPath = dirPath + "/" + name;
-            FILE* f = fopen(localeFullPath.c_str(), "rb");
-            if (f) {
-                fseek(f, 0, SEEK_END);
-                long sz = ftell(f);
-                fseek(f, 0, SEEK_SET);
-                if (sz >= 0 && sz <= 64 * 1024) {
-                    outData.resize((size_t)sz);
-                    if (sz > 0) fread(outData.data(), 1, (size_t)sz, f);
-                    found = true;
-                }
-                fclose(f);
-            }
-            break;
+    struct dirent* entry;
+    while ((entry = readdir(dir)) != nullptr) {
+        std::string name = entry->d_name;
+        if (name == "." || name == "..") continue;
+
+        if (toLowerStr(name) != "locale.txt") {
+            closedir(dir);
+            return true;
         }
     }
+
     closedir(dir);
-    return found;
+    return false;
 }
-#include <stdbool.h>
-#include <string.h>
-#include <dirent.h>
+
+bool lumaTitleDirHasOtherEntries(const std::string& titleId) {
+    std::string upperTid = toUpperStr(titleId);
+    std::string lowerTid = toLowerStr(titleId);
+
+    if (checkLumaTitleDir("sdmc:/luma/titles/" + upperTid)) return true;
+    if (upperTid != lowerTid) {
+        if (checkLumaTitleDir("sdmc:/luma/titles/" + lowerTid)) return true;
+    }
+    return false;
+}
+
 bool cleanLumaTitleDir(u64 titleId) {
     char upperTid[32];
     char lowerTid[32];
@@ -1496,31 +1493,6 @@ bool cleanLumaTitleDir(u64 titleId) {
     }
 
     return true;
-}
-
-
-bool lumaTitleDirHasOtherEntries(const std::string& titleId) {
-    std::string upperTid = toUpperStr(titleId);
-    std::string lowerTid = toLowerStr(titleId);
-
-    if (checkLumaTitleDir("sdmc:/luma/titles/" + upperTid)) return true;
-    if (upperTid != lowerTid) {
-        if (checkLumaTitleDir("sdmc:/luma/titles/" + lowerTid)) return true;
-    }
-    return false;
-}
-bool cleanLumaTitleDir(u64 titleId) {
-    char upperTid[32];
-    char lowerTid[32];
-    snprintf(upperTid, sizeof(upperTid), "%016llX", (unsigned long long)titleId);
-    snprintf(lowerTid, sizeof(lowerTid), "%016llx", (unsigned long long)titleId);
-
-    bool ok1 = cleanDirExceptLocale(std::string("sdmc:/luma/titles/") + upperTid, true);
-    bool ok2 = true;
-    if (strcmp(upperTid, lowerTid) != 0) {
-        ok2 = cleanDirExceptLocale(std::string("sdmc:/luma/titles/") + lowerTid, true);
-    }
-    return ok1 && ok2;
 }
 
 
