@@ -1086,9 +1086,8 @@ void applyActiveSlotOrderIndices(std::vector<GameItem>& games) {
         games[i].recentIndex = recentRankMap.count(tid) ? recentRankMap[tid] : (int)(100000 + i);
     }
 }
-//5
-bool lumaTitleDirHasOtherEntries(const std::string& titleId);
 
+//5
 std::vector<GameItem> scanSlotGamesWithCache(const std::string& slotName,
     const std::string& currentSlot,
     std::unordered_map<std::string, std::string>& cacheMap,
@@ -1595,7 +1594,7 @@ void renderMainUI(const std::vector<SlotItem>& slots, int cursor, const std::str
 }
 
 void renderGamesUI(const std::string& headerTitle,
-    const std::vector<GameItem>& games,
+    std::vector<GameItem>& games,
     int gameCursor,
     bool isSearchMode,
     bool isActiveSlot,
@@ -1664,31 +1663,34 @@ void renderGamesUI(const std::string& headerTitle,
 
     drawRect(fb, 8, 195, 384, 1, COL_GRAY);
 
+    // 光标移动到当前条目时，懒加载检测该游戏是否有 Luma 补丁（仅需 stat，无卡顿）
+    if (!games.empty() && isActiveSlot && !games[gameCursor].lumaChecked) {
+        games[gameCursor].hasLuma = lumaTitleDirHasOtherEntries(games[gameCursor].fullTitleId);
+        games[gameCursor].lumaChecked = true;
+    }
+
     if (confirmDelete && !games.empty()) {
         std::string extra;
-        std::string medText;
-        medText+="[X]All [Y]TitleTicket [A]Title";
-        if (games[gameCursor].hasUpdate) 
-        {
+        std::string medText = "[X]All [Y]TitleTicket [A]Title";
+        if (games[gameCursor].hasUpdate) {
             extra += "+U";
             medText += " [L]U";
         }
-        if (games[gameCursor].hasDlc)
-        {
+        if (games[gameCursor].hasDlc) {
             extra += " +D";
             medText += " [R]D";
         }
-        if (games[gameCursor].hasLuma)
-        {
+        if (games[gameCursor].hasLuma) {
             extra += " +Luma";
             medText += " [S]Luma";
         }
-        medText+=" [B]Cancel";
-        
-        int subMaxX = extra.empty() ? 388 : 342;
+        medText += " [B]Cancel";
+
+        int extraX = games[gameCursor].hasLuma ? 260 : 326;
+        int subMaxX = extra.empty() ? 388 : (extraX - 6);
         drawMedText(fb, 10, 201, "ID:" + games[gameCursor].fullTitleId, COL_YELLOW, subMaxX);
         if (!extra.empty()) {
-            drawMedText(fb, 260, 201, extra, COL_YELLOW, 390);
+            drawMedText(fb, extraX, 201, extra, COL_YELLOW, 390);
         }
         drawMedText(fb, 10, 221, medText, COL_RED, 390);
     }
@@ -1697,6 +1699,7 @@ void renderGamesUI(const std::string& headerTitle,
             std::string extra;
             if (games[gameCursor].hasUpdate) extra += "+U";
             if (games[gameCursor].hasDlc)    extra += " +D";
+            if (games[gameCursor].hasLuma)   extra += " +Luma";
 
             std::string subInfo;
             if (isActiveSlot && !isSearchMode && sortMode == SORT_TID) {
@@ -1704,15 +1707,13 @@ void renderGamesUI(const std::string& headerTitle,
             }
             else {
                 subInfo = "ID:" + games[gameCursor].fullTitleId;
-                if (isSearchMode) {
-                    //subInfo += "  Slot:" + games[gameCursor].slotName;
-                }
             }
 
-            int subMaxX = extra.empty() ? 388 : 342;
+            int extraX = games[gameCursor].hasLuma ? 260 : 326;
+            int subMaxX = extra.empty() ? 388 : (extraX - 6);
             drawMedText(fb, 10, 201, subInfo, COL_GRAY, subMaxX);
             if (!extra.empty()) {
-                drawMedText(fb, 326, 201, extra, COL_YELLOW, 390);
+                drawMedText(fb, extraX, 201, extra, COL_YELLOW, 390);
             }
         }
 
@@ -1738,7 +1739,6 @@ void renderGamesUI(const std::string& headerTitle,
     gfxFlushBuffers();
     gfxSwapBuffers();
 }
-
 
 //8
 enum AppScreen {
