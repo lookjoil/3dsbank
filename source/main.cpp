@@ -1411,15 +1411,21 @@ bool cleanDirExceptLocale(const std::string& dirPath, bool keepLocale) {
 #include <string.h>
 #include <dirent.h>
 
-void lumaTitleDirHasOtherEntries(std::string titleId) {
+bool lumaTitleDirHasOtherEntries(const std::string& titleId) {
     char upperTid[32];
     char lowerTid[32];
-    snprintf(upperTid, sizeof(upperTid), "%016llX", (unsigned long long)titleId);
-    snprintf(lowerTid, sizeof(lowerTid), "%016llx", (unsigned long long)titleId);
 
-    if(checkLumaTitleDir(std::string("sdmc:/luma/titles/") + upperTid)) return true;
-    if (strcmp(upperTid, lowerTid) != 0) {
-        if(checkLumaTitleDir(std::string("sdmc:/luma/titles/") + lowerTid) return true;
+    snprintf(upperTid, sizeof(upperTid), "%s", titleId.c_str());
+    snprintf(lowerTid, sizeof(lowerTid), "%s", titleId.c_str());
+
+    for (int i = 0; upperTid[i] != '\0'; i++) {
+        upperTid[i] = (char)std::toupper((unsigned char)upperTid[i]);
+        lowerTid[i] = (char)std::tolower((unsigned char)lowerTid[i]);
+    }
+
+    if (checkLumaTitleDir(std::string("sdmc:/luma/titles/") + upperTid)) return true;
+    if (std::strcmp(upperTid, lowerTid) != 0) {
+        if (checkLumaTitleDir(std::string("sdmc:/luma/titles/") + lowerTid)) return true;
     }
     return false;
 }
