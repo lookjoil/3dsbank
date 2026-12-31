@@ -1086,6 +1086,8 @@ void applyActiveSlotOrderIndices(std::vector<GameItem>& games) {
     }
 }
 //5
+bool lumaTitleDirHasOtherEntries(const std::string& titleId);
+
 std::vector<GameItem> scanSlotGamesWithCache(const std::string& slotName,
     const std::string& currentSlot,
     std::unordered_map<std::string, std::string>& cacheMap,
