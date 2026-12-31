@@ -1415,69 +1415,6 @@ Result deleteDirKernelFast(const std::string& dirPath) {
     return res;
 }
 
-bool deleteTitleOptions(u64 titleId, int mode, std::string& msg) {
-    //0: All; 1: Title & Ticket; 2: Title; 3: Updates; 4: DLC; 5: Luma
-    if (mode == 2) {
-        Result resTitle = AM_DeleteTitle(MEDIATYPE_SD, titleId);
-        if (R_FAILED(resTitle)) {
-            char buf[64];
-            snprintf(buf, sizeof(buf), "Err: %08lX", resTitle);
-            msg = std::string(buf);
-            return false;
-        }
-        msg = "Deleted Title (Ticket Kept)!";
-        return true;
-    }
-    
-    u64 lowId = titleId & 0x00000000FFFFFFFFULL;
-    u64 updateTid = 0x0004000E00000000ULL | lowId;
-    u64 dlcTid = 0x0004008C00000000ULL | lowId;
-    if (mode == 3) {
-        AM_DeleteTitle(MEDIATYPE_SD, updateTid);
-        AM_DeleteTicket(updateTid);
-        msg = "Deleted Updates!";
-        return true;
-    }
-    if (mode == 4) {        
-        AM_DeleteTitle(MEDIATYPE_SD, dlcTid);
-        AM_DeleteTicket(dlcTid);
-        msg = "Deleted DLC!";
-        return true;
-    }
-    if (mode == 5) {
-        if (!cleanLumaTitleDir(titleId)) {
-            msg = "Failed to clean Luma!";
-            return false;
-        }
-        msg = "Cleaned Luma!";
-        return true;
-    }
-    
-    Result resTitle = AM_DeleteTitle(MEDIATYPE_SD, titleId);
-    Result resTicket = AM_DeleteTicket(titleId);
-    if (R_FAILED(resTitle) && R_FAILED(resTicket)) {
-        char buf[64];
-        snprintf(buf, sizeof(buf), "Err: %08lX", resTitle);
-        msg = std::string(buf);
-        return false;
-    }
-
-    if (mode == 0) {
-        AM_DeleteTitle(MEDIATYPE_SD, updateTid);
-        AM_DeleteTicket(updateTid);
-
-        AM_DeleteTitle(MEDIATYPE_SD, dlcTid);
-        AM_DeleteTicket(dlcTid);
-
-        cleanLumaTitleDir(titleId);
-
-        msg = "Deleted Game, Upd, DLC & Luma!";
-    }
-    else {
-        msg = "Deleted Game & Ticket!";
-    }
-    return true;
-}
 // 辅助检查普通文件是否存在
 bool fileExists(const char* path) {
     struct stat st;
@@ -1543,6 +1480,69 @@ bool cleanLumaTitleDir(u64 titleId) {
     return ok1 && ok2;
 }
 
+bool deleteTitleOptions(u64 titleId, int mode, std::string& msg) {
+    //0: All; 1: Title & Ticket; 2: Title; 3: Updates; 4: DLC; 5: Luma
+    if (mode == 2) {
+        Result resTitle = AM_DeleteTitle(MEDIATYPE_SD, titleId);
+        if (R_FAILED(resTitle)) {
+            char buf[64];
+            snprintf(buf, sizeof(buf), "Err: %08lX", resTitle);
+            msg = std::string(buf);
+            return false;
+        }
+        msg = "Deleted Title (Ticket Kept)!";
+        return true;
+    }
+    
+    u64 lowId = titleId & 0x00000000FFFFFFFFULL;
+    u64 updateTid = 0x0004000E00000000ULL | lowId;
+    u64 dlcTid = 0x0004008C00000000ULL | lowId;
+    if (mode == 3) {
+        AM_DeleteTitle(MEDIATYPE_SD, updateTid);
+        AM_DeleteTicket(updateTid);
+        msg = "Deleted Updates!";
+        return true;
+    }
+    if (mode == 4) {        
+        AM_DeleteTitle(MEDIATYPE_SD, dlcTid);
+        AM_DeleteTicket(dlcTid);
+        msg = "Deleted DLC!";
+        return true;
+    }
+    if (mode == 5) {
+        if (!cleanLumaTitleDir(titleId)) {
+            msg = "Failed to clean Luma!";
+            return false;
+        }
+        msg = "Cleaned Luma!";
+        return true;
+    }
+    
+    Result resTitle = AM_DeleteTitle(MEDIATYPE_SD, titleId);
+    Result resTicket = AM_DeleteTicket(titleId);
+    if (R_FAILED(resTitle) && R_FAILED(resTicket)) {
+        char buf[64];
+        snprintf(buf, sizeof(buf), "Err: %08lX", resTitle);
+        msg = std::string(buf);
+        return false;
+    }
+
+    if (mode == 0) {
+        AM_DeleteTitle(MEDIATYPE_SD, updateTid);
+        AM_DeleteTicket(updateTid);
+
+        AM_DeleteTitle(MEDIATYPE_SD, dlcTid);
+        AM_DeleteTicket(dlcTid);
+
+        cleanLumaTitleDir(titleId);
+
+        msg = "Deleted Game, Upd, DLC & Luma!";
+    }
+    else {
+        msg = "Deleted Game & Ticket!";
+    }
+    return true;
+}
 
 //7
 void renderMainUI(const std::vector<SlotItem>& slots, int cursor, const std::string& currentSlot, const std::string& statusMsg) {
