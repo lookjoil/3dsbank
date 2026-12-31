@@ -1416,39 +1416,40 @@ void deleteDirPosixSafe(const std::string& dirPath) {
     rmdir(dirPath.c_str());
 }
 
-// 高速删除整个目录（优先使用 3DS 系统内核原生递归删除，毫秒级完成）
-void deleteDirRecursivelyFast(const std::string& dirPath) {
-    if (!dirExists(dirPath.c_str())) return;
+// 高速删除整个目录（对齐 FBI 的 FSUSER_DeleteDirectoryRecursively 调用方式）
+Result deleteDirRecursivelyFast(const std::string& dirPath) {
+    if (!dirExists(dirPath.c_str())) return 0;
+
+    std::string relPath = toSdmcRelPath(dirPath);
+    // 去掉末尾可能多余的 '/'
+    while (relPath.size() > 1 && relPath.back() == '/') {
+        relPath.pop_back();
+    }
+
+    // 分配足够大的 UTF-16 缓冲区并清零，使用 libctru 官方 fsMakePath(PATH_UTF16, ...) 自动计算长度
+    std::vector<u16> u16Buf(relPath.size() * 2 + 4, 0);
+    ssize_t units = utf8_to_utf16(u16Buf.data(), (const uint8_t*)relPath.c_str(), u16Buf.size() - 1);
+    if (units <= 0) return -1;
+    u16Buf[units] = 0;
 
     FS_Archive sdmcArchive = 0;
-    if (R_SUCCEEDED(FSUSER_OpenArchive(&sdmcArchive, ARCHIVE_SDMC, fsMakePath(PATH_EMPTY, "")))) {
-        std::string relPath = toSdmcRelPath(dirPath);
-        // 3DS FSUSER 路径必须转换为 UTF-16LE (u16) 才能可靠识别
-        std::vector<u16> u16Path(relPath.size() + 1, 0);
-        ssize_t units = utf8_to_utf16(u16Path.data(), (const uint8_t*)relPath.c_str(), relPath.size());
-        if (units > 0) {
-            u16Path[units] = 0;
-            FS_Path fsPath = { PATH_UTF16, (u32)((units + 1) * sizeof(u16)), u16Path.data() };
-            FSUSER_DeleteDirectoryRecursively(sdmcArchive, fsPath);
-        }
+    Result res = FSUSER_OpenArchive(&sdmcArchive, ARCHIVE_SDMC, fsMakePath(PATH_EMPTY, ""));
+    if (R_SUCCEEDED(res)) {
+        // 使用 fsMakePath(PATH_UTF16, ...) 保证 size 与内核预期完全一致
+        res = FSUSER_DeleteDirectoryRecursively(sdmcArchive, fsMakePath(PATH_UTF16, u16Buf.data()));
         FSUSER_CloseArchive(sdmcArchive);
     }
-
-    // 兜底：若原生接口未删掉，使用先关闭句柄再批量删除的安全 POSIX 递归
-    if (dirExists(dirPath.c_str())) {
-        deleteDirPosixSafe(dirPath);
-    }
+    return res;
 }
 
-
-bool cleanDirExceptLocale(const std::string& dirPath, bool keepLocale) {
-    if (!dirExists(dirPath.c_str())) return false;
+bool cleanDirExceptLocale(const std::string& dirPath, bool keepLocale, std::string* outErr = nullptr) {
+    if (!dirExists(dirPath.c_str())) return true;
 
     bool hasLocale = false;
     std::string actualLocaleName = "locale.txt";
     std::vector<u8> localeData;
 
-    // 1. 先检查并读取 locale.txt 内容（不区分大小写）
+    // 1. 先检查并读取 locale.txt 内容（确保读完立刻 fclose 关闭句柄）
     if (keepLocale) {
         DIR* dir = opendir(dirPath.c_str());
         if (dir) {
@@ -1479,8 +1480,16 @@ bool cleanDirExceptLocale(const std::string& dirPath, bool keepLocale) {
         }
     }
 
-    // 2. 一次性高速删除整个目录
-    deleteDirRecursivelyFast(dirPath);
+    // 2. 一次性内核级递归删除整个目录
+    Result res = deleteDirRecursivelyFast(dirPath);
+    if (R_FAILED(res)) {
+        if (outErr) {
+            char buf[64];
+            snprintf(buf, sizeof(buf), "Luma Del Err: %08lX", res);
+            *outErr = std::string(buf);
+        }
+        return false;
+    }
 
     // 3. 如果原本有 locale.txt，重建目录并写回文件
     if (hasLocale) {
@@ -1497,6 +1506,7 @@ bool cleanDirExceptLocale(const std::string& dirPath, bool keepLocale) {
 
     return true;
 }
+
 
 #include <stdbool.h>
 #include <string.h>
@@ -1533,17 +1543,20 @@ bool lumaTitleDirHasOtherEntries(const std::string& titleId) {
 }
 
 
-void cleanLumaTitleDir(u64 titleId) {
+bool cleanLumaTitleDir(u64 titleId, std::string* outErr = nullptr) {
     char upperTid[32];
     char lowerTid[32];
     snprintf(upperTid, sizeof(upperTid), "%016llX", (unsigned long long)titleId);
     snprintf(lowerTid, sizeof(lowerTid), "%016llx", (unsigned long long)titleId);
 
-    cleanDirExceptLocale(std::string("sdmc:/luma/titles/") + upperTid, true);
+    bool ok1 = cleanDirExceptLocale(std::string("sdmc:/luma/titles/") + upperTid, true, outErr);
+    bool ok2 = true;
     if (strcmp(upperTid, lowerTid) != 0) {
-        cleanDirExceptLocale(std::string("sdmc:/luma/titles/") + lowerTid, true);
+        ok2 = cleanDirExceptLocale(std::string("sdmc:/luma/titles/") + lowerTid, true, outErr);
     }
+    return ok1 && ok2;
 }
+
 
 bool deleteTitleOptions(u64 titleId, int mode, std::string& msg) {
     //0: All; 1: Title & Ticket; 2: Title; 3: Updates; 4: DLC; 5: Luma
@@ -1575,7 +1588,9 @@ bool deleteTitleOptions(u64 titleId, int mode, std::string& msg) {
         return true;
     }
     if (mode == 5) {
-        cleanLumaTitleDir(titleId);
+        if (!cleanLumaTitleDir(titleId, &msg)) {
+            return false;
+        }
         msg = "Cleaned Luma!";
         return true;
     }
