@@ -13,10 +13,10 @@ A fast, native 3DS mode Nintendo 3DS folder switcher & multi-slot game manager (
 - **100% Compatible with Original 3DSBank**: Directly reads and writes `sdmc:/3DSBank/3DSBank.ini` (`FOLDER_SLOT = X`) and manages `sdmc:/3DSBank/Slot1`, `Slot2`, ... (plus any custom-named slot folders). Starts cleanly with a single active `Slot1` on first launch and lets you add new slots one by one (`[Y]`) as needed.
 - **Custom Slot Icons (`icon.png`)**: Place an `icon.png` file inside any slot folder (e.g., `sdmc:/3DSBank/Slot2/icon.png`, or `sdmc:/Nintendo 3DS/icon.png` for the currently active slot) to display a 24x24 custom icon next to the slot name on the main screen (supports 8-bit grayscale, RGB, RGBA, and indexed PNGs, automatically scaled to 24x24).
 - **Per-Slot Game Viewer & Active Slot Manager (`[X]`)**:
-  - Inspect installed titles inside any slot with 24x24 game icons, native Simplified/Traditional Chinese, Japanese, and English titles (rendered via the 3DS shared system font), full-width title display, and Title IDs + `+U` (Update) / `+D` (DLC) badges shown cleanly on the right side of the bottom info bar (including in delete confirmation).
+  - Inspect installed titles inside any slot with 24x24 game icons, native Simplified/Traditional Chinese, Japanese, and English titles (rendered via the 3DS shared system font), full-width title display, and Title IDs + `+U` (Update) / `+D` (DLC) / `+Luma` (Luma title mods/patches) badges shown cleanly on the right side of the bottom info bar.
   - **4 Sorting Modes (`[L]`)**: In the active slot, cycle between **Recent** (by last played time from system activity log), **Name** (alphabetical), **ID** (displays 16-digit Title IDs in the list), and **Install** (by installation order, newest first).
   - **Direct Game Launch (`[A]`)**: Launch any installed title directly from the active slot list.
-  - **Flexible Uninstallation (`[X]`)**: Choose between deleting everything (Game + Updates + DLC + Tickets + Luma files, keeping `locale.txt`), deleting the base game & ticket only (`[Y]`), or deleting only the base game title & folder while keeping the ticket and extras intact (`[A]`).
+  - **Granular 6-Mode Uninstallation & Cleanup (`[X]`)**: Delete everything at once (`[X]`), delete base game & ticket only (`[Y]`), delete base game title only while keeping the ticket (`[A]`), or individually remove Updates (`[L]`), DLC (`[R]`), or Luma title files (`[SELECT]`, preserving `locale.txt`).
 - **Global Multi-Slot Game Search & Master List (`[SELECT]`)**: Search across all slots at once via the native 3DS software keyboard (`swkbd`, defaults to ABC English layout) by game title or Title ID—or leave the search box empty and tap `Search` to view a complete master list of every game across all slots. Pressing `A` on a game from the active slot launches it directly; pressing `A` on a game from an inactive slot jumps back to the main screen with the cursor placed on its slot.
 - **Fast Single-File Metadata Cache**: Automatically caches game titles (`sdmc:/3DSBank/titles.txt`) and packed 24x24 icons (`sdmc:/3DSBank/icons.dat`) when inspecting an active slot, enabling instant < 0.1s browsing and global searches across inactive slots afterward.
 - **Safe & Auto-Reboot**: Includes conflict checks before renaming directories and automatically triggers a hardware reboot (`NS_RebootSystem`) to refresh the HOME Menu immediately.
@@ -48,10 +48,13 @@ You can customize the icon shown next to each slot on the main screen:
 - **D-Pad (Up / Down) & D-Pad (Left / Right)**: Navigate games one by one or jump by page (6 items per page).
 - **A**: Launch the selected game directly.
 - **L**: Cycle sort mode (`Recent` → `Name` → `ID` → `Install`) and reset the cursor to the top.
-- **X**: Enter delete confirmation for the selected game (with `+U` / `+D` badges still visible next to the Title ID):
-  - **X**: Delete **Game + Updates + DLC + Tickets + Luma files** (keeps `locale.txt`).
+- **X**: Enter delete confirmation for the selected game (dynamically displays available `+U`, `+D`, and `+Luma` badges & options):
+  - **X**: Delete **Game + Updates + DLC + Tickets + Luma files** (preserves `locale.txt`).
   - **Y**: Delete **Base Game & Ticket only** (keeps Updates/DLC/Luma).
   - **A**: Delete **Base Game Title & Folder only** (keeps Ticket, Updates, DLC, and Luma files).
+  - **L** *(shown when `+U` exists)*: Delete **Updates & Update Ticket only**.
+  - **R** *(shown when `+D` exists)*: Delete **DLC & DLC Ticket only**.
+  - **SELECT** (`[S]Luma`, *shown when `+Luma` files exist*): Clean **`sdmc:/luma/titles/<TitleID>/` files only** (preserves `locale.txt`).
   - **B**: Cancel deletion.
 - **B**: Return to the main slot list.
 
@@ -65,8 +68,8 @@ You can customize the icon shown next to each slot on the main screen:
 
 - **GitHub Actions (Recommended)**: Fork this repository and trigger the included `.github/workflows/build.yml` workflow to automatically compile `Fast3DSBank.cia` and `Fast3DSBank.3dsx` inside the official `devkitpro/devkitarm` container.
 - **Local Build**: Requires `devkitARM`, `libctru`, and `makerom`. Run `make` in the project root to generate `.elf`, `.smdh`, and `.3dsx`, then package with `makerom` using `app.rsf` and `banner.bin`.
----
 
+---
 ## 简体中文
 
 ### ✨ 项目特点
@@ -75,10 +78,10 @@ You can customize the icon shown next to each slot on the main screen:
 - **与原版 3DSBank 100% 双向兼容**: 完全沿用 `sdmc:/3DSBank/` 目录结构及 `3DSBank.ini`（`FOLDER_SLOT = X`）配置格式，首次运行默认仅显示当前激活的 `Slot1`（对应原有的 `Nintendo 3DS`），用户可根据实际游戏数量按需按 `Y` 键逐个添加新槽位（`Slot2`、`Slot3`...），并自动识别目录下所有自定义命名的文件夹。
 - **自定义槽位图标（`icon.png`）**: 支持在槽位文件夹内放置 `icon.png`（非激活槽位放在 `sdmc:/3DSBank/槽位名/icon.png`，当前激活槽位放在 `sdmc:/Nintendo 3DS/icon.png`），主界面槽位列表会自动在槽位名称左侧渲染 24×24 自定义图标（内置零依赖 PNG 解码器，支持灰度/RGB/RGBA 透明/调色板格式并自动缩放到 24×24）。
 - **单槽位游戏浏览与激活槽位全功能管理（`[X]` 键）**:
-  - 接入 3DS 原生系统共享字库与 24×24 游戏小图标直绘引擎，主列表完整展示任意槽位下已安装游戏的简中/繁中/日文/英文官方名称（长标题不被挤压截断），并在底部分割线下方 `ID:` 信息栏右侧（含删除确认界面）醒目显示 16 位 Title ID 与 `+U`（升级补丁）/ `+D`（DLC）状态标识。
+  - 接入 3DS 原生系统共享字库与 24×24 游戏小图标直绘引擎，主列表完整展示任意槽位下已安装游戏的简中/繁中/日文/英文官方名称（长标题不被挤压截断），并在底部分割线下方 `ID:` 信息栏右侧醒目显示 16 位 Title ID 与 `+U`（升级补丁）/ `+D`（DLC）/ `+Luma`（Luma 汉化补丁/金手指等文件）状态标识。
   - **4 种排序切换（`[L]` 键）**: 在当前激活槽位中，支持在 **Recent**（读取系统游玩记录按最后游玩时间排序）、**Name**（按游戏名称字母排序）、**ID**（按 Title ID 排序并直接显示 Title ID）与 **Install**（按安装时间倒序排列，最新安装的排在最前面）之间循环切换。
   - **直接启动游戏（`[A]` 键）**: 在激活槽位列表中选中游戏按 `A` 即可直接跳转启动，无需退回桌面。
-  - **三档灵活卸载清理（`[X]` 键）**: 支持全套彻底删除（游戏本体 + 补丁 + DLC + Ticket + Luma 文件夹，保留 `locale.txt`）、仅删除游戏本体与 Ticket（`[Y]`），以及仅删除游戏 Title 与主体文件夹并保留 Ticket 及补丁/DLC（`[A]`）。
+  - **六档精细化卸载与清理（`[X]` 键）**: 支持全套彻底删除（`[X]`）、仅删除游戏本体与 Ticket（`[Y]`）、仅删除游戏 Title 保留 Ticket（`[A]`），以及单独删除更新补丁（`[L]`）、单独删除 DLC（`[R]`）或单独清理 Luma 补丁目录（`[SELECT]`，自动保留 `locale.txt`）。
 - **全局跨槽位搜游戏 & 全卡游戏总表（`[SELECT]` 键）**: 调用 3DS 系统原生软键盘（默认 ABC 英文键盘），输入关键字（支持游戏名或 Title ID）即可一键检索该游戏存放在哪个槽位；输入框留空直接点 `Search` 还能汇总列出全卡所有槽位的全部游戏总表。选中属于当前激活槽位的游戏按 `A` 可直接启动运行，选中其他槽位的游戏按 `A` 则自动定位到对应槽位。
 - **单文件高速元数据缓存**: 在 `[ACTIVE]` 激活槽位查看游戏时，自动将游戏名称（`sdmc:/3DSBank/titles.txt`）与 24×24 图标打包写入单文件二进制缓存（`sdmc:/3DSBank/icons.dat`），后续浏览任何非激活槽位或全局搜索均可在 0.1 秒内秒开并完整显示图标与名称。
 - **防呆保护与自动重启**: 重命名前自动检测目录冲突防止数据覆盖，切换完成后自动触发硬件软重启刷新 3DS 主界面图标（突破单卡 300 图标上限限制）。
@@ -113,10 +116,13 @@ You can customize the icon shown next to each slot on the main screen:
 - **十字键 上 / 下 与 十字键 左 / 右**: 逐条浏览或按页（每页 6 项）快速翻页。
 - **A 键**: 直接运行选中的游戏。
 - **L 键**: 循环切换排序方式（`Recent` → `Name` → `ID` → `Install`），并将光标重置到第一行。
-- **X 键**: 进入选中游戏的删除确认状态（底部 `ID:` 右侧仍会保留显示 `+U` / `+D` 标识）：
-  - **X 键**: 删除 **游戏本体 + 更新补丁 + DLC + Ticket + Luma 文件夹**（保留 `locale.txt`）。
+- **X 键**: 进入选中游戏的删除确认状态（底部会动态检测并显示该游戏拥有的 `+U`、`+D`、`+Luma` 标识及对应单独清理快捷键）：
+  - **X 键**: 删除 **游戏本体 + 更新补丁 + DLC + Ticket + Luma 文件夹**（自动保留 `locale.txt`）。
   - **Y 键**: **仅删除游戏本体及 Ticket**（保留更新补丁、DLC 与 Luma 配置）。
   - **A 键**: **仅删除游戏 Title 与主体文件夹**（保留 Ticket、更新补丁、DLC 与 Luma 配置）。
+  - **L 键** *（仅存在 `+U` 更新补丁时显示）*: **仅删除更新补丁及更新 Ticket**。
+  - **R 键** *（仅存在 `+D` DLC 时显示）*: **仅删除 DLC 及 DLC Ticket**。
+  - **SELECT 键**（底部提示 `[S]Luma`，*仅 `sdmc:/luma/titles/<TitleID>/` 下存在除 `locale.txt` 外的补丁/金手指文件时显示*）: **仅高速清理该游戏的 Luma 文件夹内容**（自动保留原 `locale.txt` 跨区设置）。
   - **B 键**: 取消删除操作。
 - **B 键**: 返回主槽位列表。
 
