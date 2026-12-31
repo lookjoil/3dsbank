@@ -1088,6 +1088,7 @@ void applyActiveSlotOrderIndices(std::vector<GameItem>& games) {
 }
 
 //5
+bool lumaTitleDirHasOtherEntries(const std::string& titleId);
 std::vector<GameItem> scanSlotGamesWithCache(const std::string& slotName,
     const std::string& currentSlot,
     std::unordered_map<std::string, std::string>& cacheMap,
@@ -1423,8 +1424,8 @@ bool fileExists(const char* path) {
 // 检查单个 TitleID 目录下是否存在 romfs（或 code.bin / code.ips）补丁
 bool hasLumaPatchInDir(const std::string& titleDir) {
     if (dirExists((titleDir + "/romfs").c_str())) return true;
-    if (fileExists((titleDir + "/code.bin").c_str())) return true;
-    if (fileExists((titleDir + "/code.ips").c_str())) return true;
+    //if (fileExists((titleDir + "/code.bin").c_str())) return true;
+    //if (fileExists((titleDir + "/code.ips").c_str())) return true;
     return false;
 }
 bool lumaTitleDirHasOtherEntries(const std::string& titleId) {
