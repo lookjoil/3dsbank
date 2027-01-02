@@ -2154,7 +2154,7 @@ void renderGamesUI(const std::string& headerTitle,
         }
         if (games[gameCursor].hasLuma) {
             extra += " +Luma";
-            medText += " [S]Luma";
+            medText += " [SEL]Luma";
         }
         medText += (g_lang == LANG_ZH) ? " [B]取消" : " [B]Cancel";
 
