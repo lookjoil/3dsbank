@@ -11,7 +11,7 @@ A fast, native 3DS mode Nintendo 3DS folder switcher & multi-slot game manager (
 
 - **Instant Startup & Switching (< 0.2s)**: Runs natively in 3DS ARM11 mode via `libctru` / `FSUSER`, completely eliminating the long FAT table scan delay caused by DSi-mode `libfat` whenever files are added or removed on large SD cards (64GB / 128GB+).
 - **100% Compatible with Original 3DSBank**: Directly reads and writes `sdmc:/3DSBank/3DSBank.ini` (`FOLDER_SLOT = X`) and manages `sdmc:/3DSBank/Slot1`, `Slot2`, ... (plus any custom-named slot folders). Starts cleanly with a single active `Slot1` on first launch and lets you add new slots one by one (`[Y]`) as needed.
-- **Custom Slot Icons (`icon.png`)**: Place an `icon.png` file inside any slot folder (e.g., `sdmc:/3DSBank/Slot2/icon.png`, or `sdmc:/Nintendo 3DS/icon.png` for the currently active slot) to display a 24x24 custom icon next to the slot name on the main screen (supports 8-bit grayscale, RGB, RGBA, and indexed PNGs, automatically scaled to 24x24).
+- **Custom Slot Icons (`icon.png`) & One-Key Anemone3DS Theme Sync (`[L]`)**: Place an `icon.png` file inside any slot folder (e.g., `sdmc:/3DSBank/Slot2/icon.png`, or `sdmc:/Nintendo 3DS/icon.png` for the currently active slot) to display a 24x24 custom icon next to the slot name on the main screen (supports 8-bit grayscale, RGB, RGBA, and indexed PNGs, automatically scaled to 24x24). While highlighting the `[ACTIVE]` slot, press **`[L]`** to automatically detect the currently applied Anemone3DS theme in `sdmc:/Themes/` and copy/extract its `icon.png` (or `info.smdh` icon) into the active slot directory.
 - **Per-Slot Game Viewer & Active Slot Manager (`[X]`)**:
   - Inspect installed titles inside any slot with 24x24 game icons, native Simplified/Traditional Chinese, Japanese, and English titles (rendered via the 3DS shared system font), full-width title display, and Title IDs + `+U` (Update) / `+D` (DLC) / `+Luma` (Luma title mods/patches) badges shown cleanly on the right side of the bottom info bar.
   - **4 Sorting Modes (`[L]`)**: In the active slot, cycle between **Recent** (by last played time from system activity log), **Name** (alphabetical), **ID** (displays 16-digit Title IDs in the list), and **Install** (by installation order, newest first).
@@ -30,8 +30,10 @@ A fast, native 3DS mode Nintendo 3DS folder switcher & multi-slot game manager (
 ### 🎨 Custom Slot Icons (`icon.png`)
 
 You can customize the icon shown next to each slot on the main screen:
-- **Inactive slots** (e.g., `Slot2`): Place `icon.png` at `sdmc:/3DSBank/Slot2/icon.png`.
-- **Currently active slot** (e.g., `Slot1`): Place `icon.png` at `sdmc:/Nintendo 3DS/icon.png` (it will automatically move with the folder when switching slots).
+- **One-Key Theme Icon Sync (Active Slot)**: Highlight the `[ACTIVE]` slot on the main screen and press **`[L]`** (`[L]Icon`) to automatically copy the current Anemone3DS theme's `icon.png` (or convert its `info.smdh` icon to PNG) into `sdmc:/Nintendo 3DS/icon.png`, replacing any existing `icon.png`.
+- **Manual Placement**:
+  - **Inactive slots** (e.g., `Slot2`): Place `icon.png` at `sdmc:/3DSBank/Slot2/icon.png`.
+  - **Currently active slot** (e.g., `Slot1`): Place `icon.png` at `sdmc:/Nintendo 3DS/icon.png` (it will automatically move with the folder when switching slots).
 - Recommended size: `24x24` or `48x48` 8-bit PNG (any dimensions up to `1024x1024` are automatically scaled to `24x24`).
 
 ### 🎮 Controls & Usage
@@ -41,6 +43,7 @@ You can customize the icon shown next to each slot on the main screen:
 - **Y**: Add one new empty slot at a time (`Slot2`, `Slot3`, ...).
 - **A**: Swap `sdmc:/Nintendo 3DS` with the selected slot folder and automatically reboot into the new HOME Menu setup.
 - **X**: View all installed games inside the highlighted slot.
+- **L** *(shown when highlighting `[ACTIVE]`)*: Fetch the currently applied Anemone3DS theme icon from `sdmc:/Themes/` and save/overwrite `icon.png` in the active slot directory.
 - **SELECT**: Open the 3DS software keyboard to search games across all slots (or leave empty and press `Search` to display the master list of all games on the SD card).
 - **START**: Exit back to the HOME Menu without making changes.
 
@@ -68,15 +71,15 @@ You can customize the icon shown next to each slot on the main screen:
 
 - **GitHub Actions (Recommended)**: Fork this repository and trigger the included `.github/workflows/build.yml` workflow to automatically compile `Fast3DSBank.cia` and `Fast3DSBank.3dsx` inside the official `devkitpro/devkitarm` container.
 - **Local Build**: Requires `devkitARM`, `libctru`, and `makerom`. Run `make` in the project root to generate `.elf`, `.smdh`, and `.3dsx`, then package with `makerom` using `app.rsf` and `banner.bin`.
-
 ---
+
 ## 简体中文
 
 ### ✨ 项目特点
 
 - **秒开秒切（0.2 秒内完成）**: 基于 3DS 原生 ARM11 模式（`libctru`）编写，彻底告别原版 3DSBank 因运行在 DSi 模式下、每次 SD 卡增减文件后 `libfat` 全盘重建缓存导致的漫长等待。
 - **与原版 3DSBank 100% 双向兼容**: 完全沿用 `sdmc:/3DSBank/` 目录结构及 `3DSBank.ini`（`FOLDER_SLOT = X`）配置格式，首次运行默认仅显示当前激活的 `Slot1`（对应原有的 `Nintendo 3DS`），用户可根据实际游戏数量按需按 `Y` 键逐个添加新槽位（`Slot2`、`Slot3`...），并自动识别目录下所有自定义命名的文件夹。
-- **自定义槽位图标（`icon.png`）**: 支持在槽位文件夹内放置 `icon.png`（非激活槽位放在 `sdmc:/3DSBank/槽位名/icon.png`，当前激活槽位放在 `sdmc:/Nintendo 3DS/icon.png`），主界面槽位列表会自动在槽位名称左侧渲染 24×24 自定义图标（内置零依赖 PNG 解码器，支持灰度/RGB/RGBA 透明/调色板格式并自动缩放到 24×24）。
+- **自定义槽位图标（`icon.png`）与一键同步 Anemone3DS 主题图标（`[L]` 键）**: 支持在槽位文件夹内放置 `icon.png`（非激活槽位放在 `sdmc:/3DSBank/槽位名/icon.png`，当前激活槽位放在 `sdmc:/Nintendo 3DS/icon.png`），主界面槽位列表会自动在槽位名称左侧渲染 24×24 自定义图标（内置零依赖 PNG 解码器，支持灰度/RGB/RGBA 透明/调色板格式并自动缩放到 24×24）。当光标停留在当前 `[ACTIVE]` 激活槽位时，按 **`[L]`** 键即可自动识别 `sdmc:/Themes/` 中正在使用的 Anemone3DS 主题，并将其 `icon.png`（或从 `info.smdh` 提取并生成 PNG）一键复制覆盖到当前槽位目录。
 - **单槽位游戏浏览与激活槽位全功能管理（`[X]` 键）**:
   - 接入 3DS 原生系统共享字库与 24×24 游戏小图标直绘引擎，主列表完整展示任意槽位下已安装游戏的简中/繁中/日文/英文官方名称（长标题不被挤压截断），并在底部分割线下方 `ID:` 信息栏右侧醒目显示 16 位 Title ID 与 `+U`（升级补丁）/ `+D`（DLC）/ `+Luma`（Luma 汉化补丁/金手指等文件）状态标识。
   - **4 种排序切换（`[L]` 键）**: 在当前激活槽位中，支持在 **Recent**（读取系统游玩记录按最后游玩时间排序）、**Name**（按游戏名称字母排序）、**ID**（按 Title ID 排序并直接显示 Title ID）与 **Install**（按安装时间倒序排列，最新安装的排在最前面）之间循环切换。
@@ -95,8 +98,10 @@ You can customize the icon shown next to each slot on the main screen:
 ### 🎨 自定义槽位图标（`icon.png`）
 
 你可以为每个槽位设置专属图标，主界面列表会自动显示在槽位名称左侧：
-- **非激活槽位**（如 `Slot2`）：将图片命名为 `icon.png` 并放入 `sdmc:/3DSBank/Slot2/icon.png`。
-- **当前激活槽位**（如 `Slot1`）：将图片命名为 `icon.png` 并放入 `sdmc:/Nintendo 3DS/icon.png`（之后切换槽位时，该图标会随文件夹一起自动迁移保留）。
+- **一键同步当前主题图标（仅 `[ACTIVE]` 激活槽位可用）**: 在主界面将光标停留在 `[ACTIVE]` 槽位上，按下 **`[L]`** 键（底部提示 `[L]Icon`），程序会自动比对 `sdmc:/Themes/` 下已解压的主题目录，将当前生效主题的 `icon.png`（若无则自动提取 `info.smdh` 图标生成 PNG）复制并覆盖保存到 `sdmc:/Nintendo 3DS/icon.png`（后续切换槽位时该图标会随文件夹一并迁移保留）。
+- **手动放置图片**:
+  - **非激活槽位**（如 `Slot2`）：将图片命名为 `icon.png` 并放入 `sdmc:/3DSBank/Slot2/icon.png`。
+  - **当前激活槽位**（如 `Slot1`）：将图片命名为 `icon.png` 并放入 `sdmc:/Nintendo 3DS/icon.png`。
 - **图片规格**：推荐 `24×24` 或 `48×48` 像素的 8 位 PNG 图片（最大支持 `1024×1024`，程序会自动缩放到 `24×24` 显示）。
 
 ### 🎮 按键说明与使用教程
@@ -109,6 +114,7 @@ You can customize the icon shown next to each slot on the main screen:
 - **Y 键**: 按需每次新建 1 个顺延编号的空白槽位（如 `Slot2`、`Slot3`...）。
 - **A 键**: 立即将当前 `Nintendo 3DS` 备份回原槽位，并将目标槽位切换为新的 `Nintendo 3DS`，随后自动重启 3DS 生效。
 - **X 键**: 查看当前光标选中槽位内已安装的所有游戏列表（首次在激活槽位打开时会自动构建图标与名称缓存）。
+- **L 键** *（仅光标停留在 `[ACTIVE]` 当前激活槽位时显示并生效）*: 自动识别 `sdmc:/Themes/` 中当前使用的 Anemone3DS 主题，并将其图标作为 `icon.png` 复制覆盖到当前激活槽位目录中，立即刷新列表缩略图。
 - **SELECT 键**: 调出系统软键盘进行全局跨槽位搜索；若不输入任何字符直接点击 `Search`，则列出全卡所有槽位的汇总游戏总表。
 - **START 键**: 不做任何修改直接退出返回桌面。
 
