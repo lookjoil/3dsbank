@@ -1847,7 +1847,7 @@ void renderMainUI(const std::vector<SlotItem>& slots, int cursor, const std::str
     
     bool isSelectedActive = (!slots.empty() && slots[cursor].folderName == currentSlot);
     if (isSelectedActive) {
-        drawMedText(fb, 10, 221, "[X]Games [Y]New [L]Icon [START]Exit", COL_WHITE, 390);
+        drawMedText(fb, 10, 221, "[X]Games [Y]New [R]Icon [START]Exit", COL_WHITE, 390);
     } else {
         drawMedText(fb, 10, 221, "[A]Switch [X]Games [Y]New [START]Exit", COL_WHITE, 390);
     }
@@ -2137,7 +2137,7 @@ int main(int argc, char* argv[]) {
                     renderMainUI(slots, slotCursor, currentSlot, statusMsg);
                 }
             }            
-            else if ((kDown & KEY_L) && slots[slotCursor].folderName == currentSlot) {
+            else if ((kDown & KEY_R) && slots[slotCursor].folderName == currentSlot) {
                 statusMsg = "Fetching Anemone theme icon...";
                 renderMainUI(slots, slotCursor, currentSlot, statusMsg);
                 gspWaitForVBlank();
