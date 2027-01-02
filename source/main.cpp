@@ -2146,7 +2146,7 @@ void renderGamesUI(const std::string& headerTitle,
         std::string medText = tr().delBaseHelp;
         if (games[gameCursor].hasUpdate) {
             extra += "+U";
-            medText += (g_lang == LANG_ZH) ? " [L]更" : " [L]U";
+            medText += " [L]U";
         }
         if (games[gameCursor].hasDlc) {
             extra += " +D";
