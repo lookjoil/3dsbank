@@ -1261,140 +1261,79 @@ void writeCurrentSlot(const std::string& slotName) {
     }
     fclose(f);
 }
-// 计算简易 64 位 FNV-1a 哈希
-static u64 computeFnv1aHash(const u8* data, size_t size) {
-    u64 hash = 14695981039346656037ULL;
-    for (size_t i = 0; i < size; ++i) {
-        hash ^= data[i];
-        hash *= 1099511628211ULL;
-    }
-    return hash;
-}
 
-// 获取当前主机区域的 Theme Extdata ID
-static u32 getThemeExtdataId() {
-    u8 region = CFG_REGION_USA;
-    if (R_SUCCEEDED(cfguInit())) {
-        CFGU_SecureInfoGetRegion(&region);
-        cfguExit();
-    }
-    switch (region) {
-        case CFG_REGION_JPN: return 0x000002cc;
-        case CFG_REGION_USA: return 0x000002cd;
-        case CFG_REGION_EUR:
-        case CFG_REGION_AUS: return 0x000002ce;
-        case CFG_REGION_KOR: return 0x000002cf;
-        default:             return 0x000002cd;
-    }
-}
+//将当前 Anemone3DS 主题图标复制/生成到目标槽位目录的 icon.png //start
+// 前置声明
+bool fileExists(const char* path);
+void loadSlotIcon(SlotItem& item, const std::string& currentSlot);
 
-// 读取 Theme Extdata 中的 BodyCache.bin（或随机主题 BodyCache_rd.bin）哈希
-static bool getActiveThemeCacheHash(u64& outHash, size_t& outSize) {
-    u32 extId = getThemeExtdataId();
-    u32 pathData[3] = { MEDIATYPE_SD, extId, 0 };
-    FS_Path archPath = { PATH_BINARY, sizeof(pathData), pathData };
-
-    FS_Archive extArchive = 0;
-    if (R_FAILED(FSUSER_OpenArchive(&extArchive, ARCHIVE_EXTDATA, archPath))) {
+static bool readWholeFile(const std::string& path, std::vector<u8>& out, size_t maxBytes = 4 * 1024 * 1024) {
+    FILE* f = fopen(path.c_str(), "rb");
+    if (!f) return false;
+    fseek(f, 0, SEEK_END);
+    long sz = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    if (sz <= 0 || (size_t)sz > maxBytes) {
+        fclose(f);
         return false;
     }
+    out.resize((size_t)sz);
+    size_t n = fread(out.data(), 1, (size_t)sz, f);
+    fclose(f);
+    return n == (size_t)sz;
+}
 
+static bool writeBytesToFile(const std::string& path, const std::vector<u8>& data) {
+    FILE* f = fopen(path.c_str(), "wb");
+    if (!f) return false;
+    bool ok = (fwrite(data.data(), 1, data.size(), f) == data.size());
+    fclose(f);
+    return ok;
+}
+
+// 读取 Theme Extdata 中的 BodyCache.bin 或 BodyCache_rd.bin
+static bool getActiveThemeCacheBuffer(std::vector<u8>& outCache) {
+    static const u32 extIds[] = { 0x000002cc, 0x000002cd, 0x000002ce, 0x000002cf, 0x000002d0, 0x000002d1 };
     const char* cacheFiles[2] = { "/BodyCache.bin", "/BodyCache_rd.bin" };
-    Handle fh = 0;
-    bool opened = false;
-    for (const char* cf : cacheFiles) {
-        if (R_SUCCEEDED(FSUSER_OpenFile(&fh, extArchive, fsMakePath(PATH_ASCII, cf), FS_OPEN_READ, 0))) {
-            u64 sz = 0;
-            if (R_SUCCEEDED(FSFILE_GetSize(fh, &sz)) && sz > 0) {
-                opened = true;
-                break;
-            }
-            FSFILE_Close(fh);
-            fh = 0;
+
+    for (u32 extId : extIds) {
+        u32 pathData[3] = { MEDIATYPE_SD, extId, 0 };
+        FS_Path archPath = { PATH_BINARY, sizeof(pathData), pathData };
+
+        FS_Archive extArchive = 0;
+        if (R_FAILED(FSUSER_OpenArchive(&extArchive, ARCHIVE_EXTDATA, archPath))) {
+            continue;
         }
-    }
 
-    if (!opened) {
-        FSUSER_CloseArchive(extArchive);
-        return false;
-    }
-
-    u64 fileSize = 0;
-    FSFILE_GetSize(fh, &fileSize);
-    std::vector<u8> buf((size_t)fileSize);
-    u32 bytesRead = 0;
-    FSFILE_Read(fh, &bytesRead, 0, buf.data(), (u32)fileSize);
-    FSFILE_Close(fh);
-    FSUSER_CloseArchive(extArchive);
-
-    if (bytesRead != fileSize) return false;
-    outSize = bytesRead;
-    outHash = computeFnv1aHash(buf.data(), bytesRead);
-    return true;
-}
-
-// 查找 sdmc:/Themes/ 下与当前生效缓存匹配的主题文件夹名
-static std::string findCurrentAnemoneThemeDir() {
-    u64 targetHash = 0;
-    size_t targetSize = 0;
-    if (!getActiveThemeCacheHash(targetHash, targetSize)) {
-        return "";
-    }
-
-    DIR* dir = opendir("sdmc:/Themes");
-    if (!dir) return "";
-
-    std::string matched = "";
-    struct dirent* ent;
-    while ((ent = readdir(dir)) != nullptr) {
-        if (ent->d_name[0] == '.') continue;
-        std::string bodyPath = std::string("sdmc:/Themes/") + ent->d_name + "/body_LZ.bin";
-        FILE* fp = fopen(bodyPath.c_str(), "rb");
-        if (!fp) continue;
-
-        fseek(fp, 0, SEEK_END);
-        long sz = ftell(fp);
-        if (sz > 0 && (size_t)sz == targetSize) {
-            fseek(fp, 0, SEEK_SET);
-            std::vector<u8> buf((size_t)sz);
-            if (fread(buf.data(), 1, (size_t)sz, fp) == (size_t)sz) {
-                if (computeFnv1aHash(buf.data(), (size_t)sz) == targetHash) {
-                    matched = ent->d_name;
-                    fclose(fp);
-                    break;
+        for (const char* cf : cacheFiles) {
+            Handle fh = 0;
+            if (R_SUCCEEDED(FSUSER_OpenFile(&fh, extArchive, fsMakePath(PATH_ASCII, cf), FS_OPEN_READ, 0))) {
+                u64 fileSize = 0;
+                FSFILE_GetSize(fh, &fileSize);
+                if (fileSize >= 1024) {
+                    u32 readLen = (fileSize > 0x150000ULL) ? 0x150000U : (u32)fileSize;
+                    outCache.resize(readLen);
+                    u32 bytesRead = 0;
+                    if (R_SUCCEEDED(FSFILE_Read(fh, &bytesRead, 0, outCache.data(), readLen)) && bytesRead >= 1024) {
+                        outCache.resize(bytesRead);
+                        for (size_t i = 0; i < std::min((size_t)256, outCache.size()); ++i) {
+                            if (outCache[i] != 0) {
+                                FSFILE_Close(fh);
+                                FSUSER_CloseArchive(extArchive);
+                                return true;
+                            }
+                        }
+                    }
                 }
+                FSFILE_Close(fh);
             }
         }
-        fclose(fp);
+        FSUSER_CloseArchive(extArchive);
     }
-    closedir(dir);
-    return matched;
+    return false;
 }
 
-// 文件二进制覆盖复制
-static bool copyFileOverwrite(const std::string& srcPath, const std::string& dstPath) {
-    FILE* in = fopen(srcPath.c_str(), "rb");
-    if (!in) return false;
-    FILE* out = fopen(dstPath.c_str(), "wb");
-    if (!out) {
-        fclose(in);
-        return false;
-    }
-    u8 buf[4096];
-    size_t n;
-    while ((n = fread(buf, 1, sizeof(buf), in)) > 0) {
-        if (fwrite(buf, 1, n, out) != n) {
-            fclose(in);
-            fclose(out);
-            return false;
-        }
-    }
-    fclose(in);
-    fclose(out);
-    return true;
-}
-
-// 零依赖最小 PNG 编码器（将线性 RGB888 写入标准未压缩 Deflate PNG 文件）
+// 零依赖最小 PNG 编码器（用于将 info.smdh 转为 icon.png）
 static void writeBe32(u8* dst, u32 val) {
     dst[0] = (u8)((val >> 24) & 0xFF);
     dst[1] = (u8)((val >> 16) & 0xFF);
@@ -1419,9 +1358,7 @@ static void appendPngChunk(std::vector<u8>& png, const char type[4], const u8* d
     png.insert(png.end(), lenBytes, lenBytes + 4);
     size_t crcStart = png.size();
     png.insert(png.end(), (const u8*)type, (const u8*)type + 4);
-    if (len > 0 && data) {
-        png.insert(png.end(), data, data + len);
-    }
+    if (len > 0 && data) png.insert(png.end(), data, data + len);
     u32 crc = pngCrc32(png.data() + crcStart, 4 + len);
     u8 crcBytes[4];
     writeBe32(crcBytes, crc);
@@ -1433,16 +1370,12 @@ static bool saveRgb888ToPng(const std::string& outPath, const u8* rgb, int w, in
     size_t rowBytes = (size_t)w * 3;
     raw.reserve((size_t)h * (rowBytes + 1));
     for (int y = 0; y < h; ++y) {
-        raw.push_back(0); // Filter type 0 (None)
+        raw.push_back(0);
         const u8* row = rgb + y * rowBytes;
         raw.insert(raw.end(), row, row + rowBytes);
     }
 
-    // 封装为标准 Zlib Stored Block（无需压缩算法，兼容所有 PNG 解码器）
-    std::vector<u8> zlibStream;
-    zlibStream.push_back(0x78);
-    zlibStream.push_back(0x01);
-
+    std::vector<u8> zlibStream = { 0x78, 0x01 };
     size_t pos = 0;
     u32 s1 = 1, s2 = 0;
     for (u8 b : raw) {
@@ -1453,8 +1386,7 @@ static bool saveRgb888ToPng(const std::string& outPath, const u8* rgb, int w, in
         size_t chunk = std::min((size_t)65535, raw.size() - pos);
         u8 bfinal = (pos + chunk >= raw.size()) ? 1 : 0;
         zlibStream.push_back(bfinal);
-        u16 len = (u16)chunk;
-        u16 nlen = (u16)~len;
+        u16 len = (u16)chunk, nlen = (u16)~len;
         zlibStream.push_back((u8)(len & 0xFF));
         zlibStream.push_back((u8)((len >> 8) & 0xFF));
         zlibStream.push_back((u8)(nlen & 0xFF));
@@ -1468,31 +1400,20 @@ static bool saveRgb888ToPng(const std::string& outPath, const u8* rgb, int w, in
 
     static const u8 sig[8] = { 137, 80, 78, 71, 13, 10, 26, 10 };
     std::vector<u8> png(sig, sig + 8);
-
-    u8 ihdr[13] = {0};
+    u8 ihdr[13] = { 0 };
     writeBe32(ihdr, (u32)w);
     writeBe32(ihdr + 4, (u32)h);
-    ihdr[8] = 8; // 8-bit
-    ihdr[9] = 2; // RGB
+    ihdr[8] = 8;
+    ihdr[9] = 2;
     appendPngChunk(png, "IHDR", ihdr, 13);
     appendPngChunk(png, "IDAT", zlibStream.data(), (u32)zlibStream.size());
     appendPngChunk(png, "IEND", nullptr, 0);
 
-    FILE* f = fopen(outPath.c_str(), "wb");
-    if (!f) return false;
-    bool ok = (fwrite(png.data(), 1, png.size(), f) == png.size());
-    fclose(f);
-    return ok;
+    return writeBytesToFile(outPath, png);
 }
 
-// 从主题目录的 info.smdh 解码 48x48（或 24x24）Morton RGB565 图标并保存为 icon.png
-static bool extractSmdhIconToPng(const std::string& smdhPath, const std::string& outPngPath) {
-    FILE* f = fopen(smdhPath.c_str(), "rb");
-    if (!f) return false;
-    static u8 smdhBuf[0x36C0];
-    size_t n = fread(smdhBuf, 1, sizeof(smdhBuf), f);
-    fclose(f);
-    if (n != sizeof(smdhBuf) || memcmp(smdhBuf, "SMDH", 4) != 0) return false;
+static bool decodeSmdhBufferToPng(const std::vector<u8>& smdhBuf, const std::string& outPngPath) {
+    if (smdhBuf.size() < 0x36C0 || memcmp(smdhBuf.data(), "SMDH", 4) != 0) return false;
 
     static const u8 tileOrder[64] = {
          0,  1,  4,  5, 16, 17, 20, 21,
@@ -1505,9 +1426,8 @@ static bool extractSmdhIconToPng(const std::string& smdhPath, const std::string&
         42, 43, 46, 47, 58, 59, 62, 63
     };
 
-    // 读取 0x24C0 处的 48x48 大图标（高清且可被 loadPngTo24x24Rgb565 完美缩放）
     const int size = 48;
-    const u16* srcMorton = (const u16*)(smdhBuf + 0x24C0);
+    const u16* srcMorton = (const u16*)(smdhBuf.data() + 0x24C0);
     std::vector<u8> rgb(size * size * 3);
 
     int tiles = size / 8;
@@ -1516,23 +1436,78 @@ static bool extractSmdhIconToPng(const std::string& smdhPath, const std::string&
             int tileIdx = ty * tiles + tx;
             for (int i = 0; i < 64; ++i) {
                 u16 c = srcMorton[tileIdx * 64 + tileOrder[i]];
-                u8 r = (u8)(((c >> 11) & 0x1F) * 255 / 31);
-                u8 g = (u8)(((c >> 5)  & 0x3F) * 255 / 63);
-                u8 b = (u8)(( c        & 0x1F) * 255 / 31);
-
                 int px = tx * 8 + (i % 8);
                 int py = ty * 8 + (i / 8);
                 size_t dstIdx = (py * size + px) * 3;
-                rgb[dstIdx + 0] = r;
-                rgb[dstIdx + 1] = g;
-                rgb[dstIdx + 2] = b;
+                rgb[dstIdx + 0] = (u8)(((c >> 11) & 0x1F) * 255 / 31);
+                rgb[dstIdx + 1] = (u8)(((c >> 5)  & 0x3F) * 255 / 63);
+                rgb[dstIdx + 2] = (u8)(( c        & 0x1F) * 255 / 31);
             }
         }
     }
     return saveRgb888ToPng(outPngPath, rgb.data(), size, size);
 }
 
-// 核心动作：将当前 Anemone3DS 主题图标复制/生成到目标槽位目录的 icon.png
+// 仅扫描 sdmc:/Themes/<子文件夹> 匹配当前激活主题并导出 icon.png
+bool copyActiveAnemoneIconToSlot(SlotItem& targetSlot, const std::string& currentSlot, std::string& outMsg) {
+    std::vector<u8> cacheBuf;
+    if (!getActiveThemeCacheBuffer(cacheBuf)) {
+        outMsg = "No active theme cache in Extdata!";
+        return false;
+    }
+
+    DIR* dir = opendir("sdmc:/Themes");
+    if (!dir) {
+        outMsg = "sdmc:/Themes folder not found!";
+        return false;
+    }
+
+    std::string slotRoot = getSlotRootPath(targetSlot.folderName, currentSlot);
+    ensureDirRecursive(slotRoot);
+    std::string dstIconPath = slotRoot + "/icon.png";
+
+    bool matched = false;
+    bool wroteIcon = false;
+    struct dirent* ent;
+
+    while ((ent = readdir(dir)) != nullptr) {
+        if (ent->d_name[0] == '.') continue;
+        std::string fullPath = std::string("sdmc:/Themes/") + ent->d_name;
+        if (!dirExists(fullPath.c_str())) continue;
+
+        std::vector<u8> bodyBuf;
+        if (!readWholeFile(fullPath + "/body_LZ.bin", bodyBuf)) continue;
+
+        if (bodyBuf.size() <= cacheBuf.size() &&
+            memcmp(cacheBuf.data(), bodyBuf.data(), bodyBuf.size()) == 0) {
+            matched = true;
+            std::vector<u8> iconData;
+            if (readWholeFile(fullPath + "/icon.png", iconData)) {
+                wroteIcon = writeBytesToFile(dstIconPath, iconData);
+            } else if (readWholeFile(fullPath + "/info.smdh", iconData)) {
+                wroteIcon = decodeSmdhBufferToPng(iconData, dstIconPath);
+            }
+            break;
+        }
+    }
+    closedir(dir);
+
+    if (!matched) {
+        outMsg = "Active theme not matched in /Themes!";
+        return false;
+    }
+    if (!wroteIcon) {
+        outMsg = "Matched theme has no icon/smdh!";
+        return false;
+    }
+
+    targetSlot.exists = true;
+    loadSlotIcon(targetSlot, currentSlot);
+    outMsg = "Icon copied -> " + targetSlot.folderName;
+    return true;
+}
+
+//将当前 Anemone3DS 主题图标复制/生成到目标槽位目录的 icon.png //end
 
 void loadSlotIcon(SlotItem& item, const std::string& currentSlot) {
     item.hasIcon = false;
@@ -1687,45 +1662,6 @@ Result deleteDirKernelFast(const std::string& dirPath) {
     return res;
 }
 
-// 辅助检查普通文件是否存在
-bool fileExists(const char* path) {
-    struct stat st;
-    return (stat(path, &st) == 0 && S_ISREG(st.st_mode));
-}
-bool copyActiveAnemoneIconToSlot(SlotItem& targetSlot, const std::string& currentSlot, std::string& outMsg) {
-    std::string themeDir = findCurrentAnemoneThemeDir();
-    if (themeDir.empty()) {
-        outMsg = "Active theme not found in /Themes!";
-        return false;
-    }
-
-    std::string slotRoot = getSlotRootPath(targetSlot.folderName, currentSlot);
-    ensureDirRecursive(slotRoot);
-    std::string dstIconPath = slotRoot + "/icon.png";
-
-    std::string srcPngPath = "sdmc:/Themes/" + themeDir + "/icon.png";
-    std::string srcSmdhPath = "sdmc:/Themes/" + themeDir + "/info.smdh";
-
-    bool ok = false;
-    if (fileExists(srcPngPath.c_str())) {
-        ok = copyFileOverwrite(srcPngPath, dstIconPath);
-    } else if (fileExists(srcSmdhPath.c_str())) {
-        ok = extractSmdhIconToPng(srcSmdhPath, dstIconPath);
-    } else {
-        outMsg = "Theme has no icon.png or info.smdh!";
-        return false;
-    }
-
-    if (!ok) {
-        outMsg = "Failed to write icon.png!";
-        return false;
-    }
-
-    targetSlot.exists = true;
-    loadSlotIcon(targetSlot, currentSlot);
-    outMsg = "Icon copied -> " + targetSlot.folderName;
-    return true;
-}
 // 检查单个 TitleID 目录下是否存在 romfs（或 code.bin / code.ips）补丁
 
 bool checkLumaTitleDir(const std::string& dirPath) {
