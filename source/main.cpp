@@ -1264,7 +1264,11 @@ void writeCurrentSlot(const std::string& slotName) {
 
 //将当前 Anemone3DS 主题图标复制/生成到目标槽位目录的 icon.png //start
 // 前置声明
-bool fileExists(const char* path);
+// 检查普通文件是否存在
+bool fileExists(const char* path) {
+    struct stat st;
+    return (stat(path, &st) == 0 && S_ISREG(st.st_mode));
+}
 void loadSlotIcon(SlotItem& item, const std::string& currentSlot);
 
 static bool readWholeFile(const std::string& path, std::vector<u8>& out, size_t maxBytes = 4 * 1024 * 1024) {
