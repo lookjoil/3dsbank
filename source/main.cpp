@@ -879,15 +879,15 @@ void sortGameItems(std::vector<GameItem>& games, SortMode mode) {
             });
     }
 }
-
 bool promptSearchKeyword(std::string& outKeyword) {
     SwkbdState swkbd;
     char inputBuf[64] = { 0 };
 
-    swkbdInit(&swkbd, SWKBD_TYPE_QWERTY, 2, 60);
+    // 改用 SWKBD_TYPE_NORMAL 以启用系统默认输入法（含简中/繁中拼音、手写、日文及英文）
+    swkbdInit(&swkbd, SWKBD_TYPE_NORMAL, 2, 60);
     swkbdSetHintText(&swkbd, "Keyword (or leave empty for ALL games)");
     swkbdSetInitialText(&swkbd, outKeyword.c_str());
-    swkbdSetFeatures(&swkbd, SWKBD_ALLOW_HOME | SWKBD_ALLOW_RESET | SWKBD_ALLOW_POWER);
+    swkbdSetFeatures(&swkbd, SWKBD_ALLOW_HOME | SWKBD_ALLOW_RESET | SWKBD_ALLOW_POWER | SWKBD_PREDICTIVE_INPUT);
     swkbdSetButton(&swkbd, SWKBD_BUTTON_LEFT, "Cancel", false);
     swkbdSetButton(&swkbd, SWKBD_BUTTON_RIGHT, "Search", true);
 
