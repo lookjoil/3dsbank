@@ -883,10 +883,9 @@ bool promptSearchKeyword(std::string& outKeyword) {
     SwkbdState swkbd;
     char inputBuf[64] = { 0 };
 
-    // 改用 SWKBD_TYPE_NORMAL 以启用系统默认输入法（含简中/繁中拼音、手写、日文及英文）
+    // 第二个参数必须为 2（双按钮模式），系统才会将空输入框下的实体 B 键映射到左侧取消按钮
     swkbdInit(&swkbd, SWKBD_TYPE_NORMAL, 2, 60);
     swkbdSetHintText(&swkbd, "Keyword (or leave empty for ALL games)");
-    swkbdSetInitialText(&swkbd, outKeyword.c_str());
     swkbdSetFeatures(&swkbd, SWKBD_ALLOW_HOME | SWKBD_ALLOW_RESET | SWKBD_ALLOW_POWER | SWKBD_PREDICTIVE_INPUT);
     swkbdSetButton(&swkbd, SWKBD_BUTTON_LEFT, "Cancel", false);
     swkbdSetButton(&swkbd, SWKBD_BUTTON_RIGHT, "Search", true);
