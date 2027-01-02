@@ -2349,6 +2349,16 @@ int main(int argc, char* argv[]) {
                     renderMainUI(slots, slotCursor, currentSlot, statusMsg);
                 }
             }
+                else if (isActiveSlot && (kDown & KEY_X) && !slotGames.empty()) {
+                    if (!slotGames[gameCursor].lumaChecked) {
+                        slotGames[gameCursor].hasLuma = lumaTitleDirHasOtherEntries(slotGames[gameCursor].fullTitleId);
+                        slotGames[gameCursor].lumaChecked = true;
+                    }
+                    confirmDelete = true;
+                    gameStatusMsg.clear();
+                    renderGamesUI(inspectSlot, slotGames, gameCursor, false, isActiveSlot, currentSlot, activeSortMode, confirmDelete, gameStatusMsg);
+                }
+
         }
         gspWaitForVBlank();
     }
