@@ -1533,40 +1533,6 @@ static bool extractSmdhIconToPng(const std::string& smdhPath, const std::string&
 }
 
 // 核心动作：将当前 Anemone3DS 主题图标复制/生成到目标槽位目录的 icon.png
-bool copyActiveAnemoneIconToSlot(SlotItem& targetSlot, const std::string& currentSlot, std::string& outMsg) {
-    std::string themeDir = findCurrentAnemoneThemeDir();
-    if (themeDir.empty()) {
-        outMsg = "Active theme not found in /Themes!";
-        return false;
-    }
-
-    std::string slotRoot = getSlotRootPath(targetSlot.folderName, currentSlot);
-    ensureDirRecursive(slotRoot);
-    std::string dstIconPath = slotRoot + "/icon.png";
-
-    std::string srcPngPath = "sdmc:/Themes/" + themeDir + "/icon.png";
-    std::string srcSmdhPath = "sdmc:/Themes/" + themeDir + "/info.smdh";
-
-    bool ok = false;
-    if (fileExists(srcPngPath.c_str())) {
-        ok = copyFileOverwrite(srcPngPath, dstIconPath);
-    } else if (fileExists(srcSmdhPath.c_str())) {
-        ok = extractSmdhIconToPng(srcSmdhPath, dstIconPath);
-    } else {
-        outMsg = "Theme has no icon.png or info.smdh!";
-        return false;
-    }
-
-    if (!ok) {
-        outMsg = "Failed to write icon.png!";
-        return false;
-    }
-
-    targetSlot.exists = true;
-    loadSlotIcon(targetSlot, currentSlot);
-    outMsg = "Icon copied -> " + targetSlot.folderName;
-    return true;
-}
 
 void loadSlotIcon(SlotItem& item, const std::string& currentSlot) {
     item.hasIcon = false;
@@ -1726,7 +1692,40 @@ bool fileExists(const char* path) {
     struct stat st;
     return (stat(path, &st) == 0 && S_ISREG(st.st_mode));
 }
+bool copyActiveAnemoneIconToSlot(SlotItem& targetSlot, const std::string& currentSlot, std::string& outMsg) {
+    std::string themeDir = findCurrentAnemoneThemeDir();
+    if (themeDir.empty()) {
+        outMsg = "Active theme not found in /Themes!";
+        return false;
+    }
 
+    std::string slotRoot = getSlotRootPath(targetSlot.folderName, currentSlot);
+    ensureDirRecursive(slotRoot);
+    std::string dstIconPath = slotRoot + "/icon.png";
+
+    std::string srcPngPath = "sdmc:/Themes/" + themeDir + "/icon.png";
+    std::string srcSmdhPath = "sdmc:/Themes/" + themeDir + "/info.smdh";
+
+    bool ok = false;
+    if (fileExists(srcPngPath.c_str())) {
+        ok = copyFileOverwrite(srcPngPath, dstIconPath);
+    } else if (fileExists(srcSmdhPath.c_str())) {
+        ok = extractSmdhIconToPng(srcSmdhPath, dstIconPath);
+    } else {
+        outMsg = "Theme has no icon.png or info.smdh!";
+        return false;
+    }
+
+    if (!ok) {
+        outMsg = "Failed to write icon.png!";
+        return false;
+    }
+
+    targetSlot.exists = true;
+    loadSlotIcon(targetSlot, currentSlot);
+    outMsg = "Icon copied -> " + targetSlot.folderName;
+    return true;
+}
 // 检查单个 TitleID 目录下是否存在 romfs（或 code.bin / code.ips）补丁
 
 bool checkLumaTitleDir(const std::string& dirPath) {
