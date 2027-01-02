@@ -886,7 +886,7 @@ bool promptSearchKeyword(std::string& outKeyword) {
     // 第二个参数必须为 2（双按钮模式），系统才会将空输入框下的实体 B 键映射到左侧取消按钮
     swkbdInit(&swkbd, SWKBD_TYPE_QWERTY, 2, 60);
     swkbdSetHintText(&swkbd, "Keyword (or leave empty for ALL games)");
-    swkbdSetFeatures(&swkbd, SWKBD_ALLOW_HOME | SWKBD_ALLOW_RESET | SWKBD_ALLOW_POWER | SWKBD_PREDICTIVE_INPUT);
+    swkbdSetFeatures(&swkbd, SWKBD_ALLOW_HOME | SWKBD_ALLOW_RESET | SWKBD_ALLOW_POWER);
     swkbdSetButton(&swkbd, SWKBD_BUTTON_LEFT, "Cancel", false);
     swkbdSetButton(&swkbd, SWKBD_BUTTON_RIGHT, "Search", true);
 
